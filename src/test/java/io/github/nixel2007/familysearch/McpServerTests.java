@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -142,7 +143,8 @@ class McpServerTests {
 			.andReturn()
 			.getResponse()
 			.getContentAsString(StandardCharsets.UTF_8);
-		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})").matcher(page);
+		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})")
+			.matcher(HtmlUtils.htmlUnescape(page));
 		assertThat(key.find()).as("ключ загрузки в userscript").isTrue();
 		this.mvc
 			.perform(post("/api/session").header("X-Upload-Key", key.group(1))
