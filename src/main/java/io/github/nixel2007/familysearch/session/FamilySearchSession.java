@@ -1,21 +1,75 @@
 package io.github.nixel2007.familysearch.session;
 
-import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
+import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import io.github.nixel2007.familysearch.client.FamilySearchException;
+import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Токен сессии владельца. Живёт только в памяти: после перезапуска его нужно передать
+ * заново.
+ */
+@Component
 public class FamilySearchSession {
 
+	private static final Logger log = LoggerFactory.getLogger(FamilySearchSession.class);
+
+	private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9._~+/=-]{10,2000}");
+
+	private final AtomicReference<String> token = new AtomicReference<>();
+
+	private final FamilySearchClient client;
+
 	public FamilySearchSession(FamilySearchClient client) {
+		this.client = client;
 	}
 
-	public String replace(String token) {
-		return null;
+	/**
+	 * Проверяет токен в FamilySearch и только потом заменяет им прежний.
+	 * @return имя пользователя, которому принадлежит токен
+	 */
+	public String replace(String newToken) {
+		String candidate = (newToken != null) ? newToken.strip() : "";
+		if (!TOKEN.matcher(candidate).matches()) {
+			throw new IllegalArgumentException("Это не похоже на значение cookie fssessionid.");
+		}
+		String user = this.client.currentUser(candidate);
+		this.token.set(candidate);
+		return user;
 	}
 
 	public String token() {
-		return null;
+		String current = this.token.get();
+		if (current == null) {
+			throw new FamilySearchException(Reason.NO_SESSION,
+					"Нет сессии FamilySearch. Откройте FamilySearch в браузере или передайте токен "
+							+ "на странице /session этого сервера.");
+		}
+		return current;
 	}
 
+	@Scheduled(initialDelayString = "PT25M", fixedDelayString = "PT25M")
 	public void keepAlive() {
+		String current = this.token.get();
+		if (current == null) {
+			return;
+		}
+		try {
+			this.client.currentUser(current);
+		}
+		catch (FamilySearchException ex) {
+			if (ex.reason() == Reason.SESSION_EXPIRED) {
+				this.token.compareAndSet(current, null);
+			}
+			log.warn("Не удалось продлить сессию FamilySearch: {}", ex.reason());
+		}
 	}
 
 }

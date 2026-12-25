@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = { "app.public-url=http://localhost", "app.owner-name=owner",
@@ -107,7 +107,7 @@ class McpServerTests {
 	void sessionPageRequiresOwnerAndOffersUserscript() throws Exception {
 		this.mvc.perform(get("/session").accept(MediaType.TEXT_HTML))
 			.andExpect(status().is3xxRedirection())
-			.andExpect(redirectedUrlPattern("**/login"));
+			.andExpect(redirectedUrl("/login"));
 		this.mvc.perform(get("/session").with(user("owner")))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("==UserScript==")))

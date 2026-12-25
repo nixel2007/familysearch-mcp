@@ -1,0 +1,37 @@
+package io.github.nixel2007.familysearch.config;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+
+import io.github.nixel2007.familysearch.client.FamilySearchClient;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.client.RestClient;
+
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(AppProperties.class)
+@EnableScheduling
+class FamilySearchConfiguration {
+
+	@Bean
+	FamilySearchClient familySearchClient() {
+		// Редиректы не проходим: 301 означает, что человека объединили с другим.
+		HttpClient httpClient = HttpClient.newBuilder()
+			.followRedirects(HttpClient.Redirect.NEVER)
+			.connectTimeout(Duration.ofSeconds(10))
+			.build();
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(Duration.ofSeconds(30));
+		return new FamilySearchClient(RestClient.builder()
+			.baseUrl("https://api.familysearch.org")
+			.requestFactory(requestFactory)
+			.defaultHeader(HttpHeaders.USER_AGENT, "familysearch-mcp (+https://github.com/nixel2007/familysearch-mcp)")
+			.build());
+	}
+
+}
