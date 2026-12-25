@@ -1,0 +1,119 @@
+package io.github.nixel2007.familysearch.client;
+
+import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+class FamilySearchClientTests {
+
+	private static final String PERSON_URL = "https://api.familysearch.org/platform/tree/persons/KWCB-XXX";
+
+	private static final String PERSON = """
+			{"persons": [{
+			  "id": "KWCB-XXX",
+			  "living": false,
+			  "gender": {"type": "http://gedcomx.org/Male"},
+			  "display": {"name": "Иван Петров", "gender": "Male", "lifespan": "1865-1920"},
+			  "names": [
+			    {"preferred": true, "nameForms": [{"fullText": "Иван Петров"}]},
+			    {"preferred": false, "nameForms": [{"fullText": "Ivan Petrov"}]}
+			  ],
+			  "facts": [
+			    {"id": "f-1", "type": "http://gedcomx.org/Birth",
+			     "date": {"original": "3 мая 1865"}, "place": {"original": "Тула, Россия"}},
+			    {"id": "f-2", "type": "data:,Estate", "value": "крестьянин"}
+			  ]
+			}]}
+			""";
+
+	private MockRestServiceServer familySearch;
+
+	private FamilySearchClient client;
+
+	@BeforeEach
+	void setUp() {
+		RestClient.Builder builder = RestClient.builder().baseUrl("https://api.familysearch.org");
+		this.familySearch = MockRestServiceServer.bindTo(builder).build();
+		this.client = new FamilySearchClient(builder.build());
+	}
+
+	@Test
+	void readsPersonWithFactsAndTheirIds() {
+		this.familySearch.expect(requestTo(PERSON_URL))
+			.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer token-1"))
+			.andExpect(header(HttpHeaders.ACCEPT, "application/x-fs-v1+json"))
+			.andRespond(withSuccess(PERSON, MediaType.parseMediaType("application/x-fs-v1+json;charset=UTF-8")));
+
+		PersonView person = this.client.person("token-1", "KWCB-XXX");
+
+		assertThat(person).isNotNull();
+		assertThat(person.name()).isEqualTo("Иван Петров");
+		assertThat(person.otherNames()).containsExactly("Ivan Petrov");
+		assertThat(person.living()).isFalse();
+		assertThat(person.gender()).isEqualTo("Male");
+		assertThat(person.lifespan()).isEqualTo("1865-1920");
+		assertThat(person.url()).isEqualTo("https://www.familysearch.org/tree/person/details/KWCB-XXX");
+		assertThat(person.facts()).containsExactly(
+				new PersonView.FactView("f-1", "Birth", null, "3 мая 1865", "Тула, Россия"),
+				new PersonView.FactView("f-2", "Estate", "крестьянин", null, null));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "400,NOT_FOUND", "401,SESSION_EXPIRED", "403,FORBIDDEN", "404,NOT_FOUND", "410,DELETED",
+			"429,THROTTLED", "500,UPSTREAM" })
+	void explainsWhyPersonIsUnavailable(int status, Reason reason) {
+		this.familySearch.expect(requestTo(PERSON_URL)).andRespond(withStatus(HttpStatus.valueOf(status)));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.client.person("token-1", "KWCB-XXX"))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(reason))
+			.satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("token-1"));
+	}
+
+	@Test
+	void namesTheSurvivorOfMergedPerson() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.LOCATION, "https://api.familysearch.org/platform/tree/persons/T2SD-CF4");
+		this.familySearch.expect(requestTo(PERSON_URL))
+			.andRespond(withStatus(HttpStatus.MOVED_PERMANENTLY).headers(headers).body(PERSON));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.client.person("token-1", "KWCB-XXX"))
+			.withMessageContaining("T2SD-CF4")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.MERGED));
+	}
+
+	@Test
+	void refusesMalformedIdWithoutCallingFamilySearch() {
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.client.person("token-1", "../users/current"))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+		this.familySearch.verify();
+	}
+
+	@Test
+	void readsCurrentUserName() {
+		this.familySearch.expect(requestTo("https://api.familysearch.org/platform/users/current"))
+			.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer token-1"))
+			.andRespond(withSuccess("{\"users\": [{\"id\": \"cis.user\", \"displayName\": \"nixel2007\"}]}",
+					MediaType.APPLICATION_JSON));
+
+		assertThat(this.client.currentUser("token-1")).isEqualTo("nixel2007");
+	}
+
+}

@@ -1,0 +1,203 @@
+package io.github.nixel2007.familysearch;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import io.github.nixel2007.familysearch.client.PersonView;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = { "app.public-url=http://localhost", "app.owner-name=owner",
+		"app.owner-password=test-owner-password-123", "app.client-secret=test-client-secret-1234567890" })
+@AutoConfigureMockMvc
+class McpServerTests {
+
+	private static final String TOKEN = "p0-AbCdEfGhIjKlMnOp";
+
+	private static final String CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+
+	private static final String VERIFIER = "verifier-verifier-verifier-verifier-verifier-1";
+
+	@Autowired
+	private MockMvc mvc;
+
+	@MockitoBean
+	private FamilySearchClient familySearch;
+
+	@Test
+	void healthIsPublic() throws Exception {
+		this.mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+	}
+
+	@Test
+	void otherActuatorEndpointsAreClosed() throws Exception {
+		this.mvc.perform(get("/actuator/env").accept(MediaType.TEXT_HTML)).andExpect(status().is3xxRedirection());
+	}
+
+	@Test
+	void mcpWithoutTokenPointsToAuthorizationServer() throws Exception {
+		this.mvc.perform(rpc("tools/list", "{}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE,
+					containsString("/.well-known/oauth-protected-resource/mcp")));
+		this.mvc.perform(get("/.well-known/oauth-protected-resource/mcp"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorization_servers[0]").value("http://localhost"));
+		this.mvc.perform(get("/.well-known/oauth-authorization-server"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.code_challenge_methods_supported", hasItem("S256")))
+			.andExpect(jsonPath("$.registration_endpoint").doesNotExist());
+	}
+
+	@Test
+	void codeIsNeverSentToForeignRedirect() throws Exception {
+		this.mvc.perform(get(authorizeUri("https://evil.example/callback")).with(user("owner")))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void ownerAuthorizesClaudeAndReadsPerson() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		given(this.familySearch.person(TOKEN, "KWCB-XXX")).willReturn(
+				new PersonView("KWCB-XXX", "Иван Петров", "Male", false, "1865-1920", List.of(), List.of(), "url"));
+		uploadToken();
+		String accessToken = authorize();
+
+		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.tools[*].name", hasItem("get_person")));
+		this.mvc
+			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Иван Петров")));
+	}
+
+	@Test
+	void sessionPageRequiresOwnerAndOffersUserscript() throws Exception {
+		this.mvc.perform(get("/session").accept(MediaType.TEXT_HTML))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrlPattern("**/login"));
+		this.mvc.perform(get("/session").with(user("owner")))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("==UserScript==")))
+			.andExpect(content().string(not(containsString("test-client-secret"))))
+			.andExpect(content().string(not(containsString("test-owner-password"))))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
+	}
+
+	@Test
+	void sessionFormAcceptsTokenOnlyWithCsrf() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		this.mvc.perform(post("/session").with(user("owner")).param("token", TOKEN)).andExpect(status().isForbidden());
+		this.mvc.perform(post("/session").with(user("owner")).with(csrf()).param("token", TOKEN))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("nixel2007")))
+			.andExpect(content().string(not(containsString(TOKEN))));
+	}
+
+	@Test
+	void uploadRequiresKey() throws Exception {
+		this.mvc.perform(post("/api/session").contentType(MediaType.APPLICATION_JSON).content(tokenJson()))
+			.andExpect(status().isUnauthorized());
+		this.mvc
+			.perform(post("/api/session").header("X-Upload-Key", "wrong")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(tokenJson()))
+			.andExpect(status().isUnauthorized());
+	}
+
+	private void uploadToken() throws Exception {
+		String page = this.mvc.perform(get("/session").with(user("owner")))
+			.andReturn()
+			.getResponse()
+			.getContentAsString(StandardCharsets.UTF_8);
+		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})").matcher(page);
+		assertThat(key.find()).as("ключ загрузки в userscript").isTrue();
+		this.mvc
+			.perform(post("/api/session").header("X-Upload-Key", key.group(1))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(tokenJson()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.user").value("nixel2007"));
+	}
+
+	private String authorize() throws Exception {
+		String location = this.mvc.perform(get(authorizeUri(CALLBACK)).with(user("owner")))
+			.andExpect(status().is3xxRedirection())
+			.andReturn()
+			.getResponse()
+			.getRedirectedUrl();
+		assertThat(location).startsWith(CALLBACK);
+		String code = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("code");
+		String tokens = this.mvc
+			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
+				.param("grant_type", "authorization_code")
+				.param("code", code)
+				.param("redirect_uri", CALLBACK)
+				.param("code_verifier", VERIFIER)
+				.param("resource", "http://localhost/mcp"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.refresh_token").exists())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		return JsonPath.read(tokens, "$.access_token");
+	}
+
+	private static String authorizeUri(String redirectUri) throws Exception {
+		byte[] digest = MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII));
+		return UriComponentsBuilder.fromPath("/oauth2/authorize")
+			.queryParam("response_type", "code")
+			.queryParam("client_id", "claude")
+			.queryParam("state", "state-1")
+			.queryParam("redirect_uri", redirectUri)
+			.queryParam("code_challenge", Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+			.queryParam("code_challenge_method", "S256")
+			.queryParam("resource", "http://localhost/mcp")
+			.toUriString();
+	}
+
+	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder rpc(String method,
+			String params) {
+		return post("/mcp").contentType(MediaType.APPLICATION_JSON)
+			.accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+			.content("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"%s\", \"params\": %s}".formatted(method,
+					params));
+	}
+
+	private static String tokenJson() {
+		return "{\"token\": \"%s\"}".formatted(TOKEN);
+	}
+
+}
