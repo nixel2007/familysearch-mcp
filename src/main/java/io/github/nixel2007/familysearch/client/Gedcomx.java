@@ -1,0 +1,282 @@
+package io.github.nixel2007.familysearch.client;
+
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.StreamSupport;
+
+import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
+import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
+import io.github.nixel2007.familysearch.client.AttachmentsView.SourceView;
+import io.github.nixel2007.familysearch.client.PersonView.FactView;
+import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
+import io.github.nixel2007.familysearch.client.RelativesView.RelativeView;
+import io.github.nixel2007.familysearch.client.RelativesView.SpouseView;
+import io.github.nixel2007.familysearch.client.SearchView.PersonHit;
+import io.github.nixel2007.familysearch.client.SearchView.PlaceHit;
+import io.github.nixel2007.familysearch.client.SearchView.RecordHit;
+import io.github.nixel2007.familysearch.client.SearchView.RecordPerson;
+import io.github.nixel2007.familysearch.client.SearchView.RecordView;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Переводит ответы FamilySearch (GEDCOM X) в короткий вид для модели.
+ */
+final class Gedcomx {
+
+	private static final String SITE = "https://www.familysearch.org";
+
+	private Gedcomx() {
+	}
+
+	static PersonView person(String personId, JsonNode person) {
+		JsonNode display = person.path("display");
+		List<String> otherNames = new ArrayList<>();
+		for (JsonNode name : person.path("names")) {
+			String fullText = fullText(name);
+			if (fullText != null && !name.path("preferred").asBoolean(false)) {
+				otherNames.add(fullText);
+			}
+		}
+		String id = person.path("id").asString(personId);
+		return new PersonView(id, text(display.path("name")), text(display.path("gender")),
+				person.path("living").asBoolean(false), text(display.path("lifespan")), otherNames,
+				facts(person.path("facts")), personUrl(id));
+	}
+
+	static RelativesView relatives(String personId, JsonNode document) {
+		Map<String, RelativeView> people = new HashMap<>();
+		for (JsonNode person : document.path("persons")) {
+			JsonNode display = person.path("display");
+			String id = text(person.path("id"));
+			people.put(id, new RelativeView(id, text(display.path("name")), text(display.path("gender")),
+					text(display.path("lifespan")), person.path("living").asBoolean(false)));
+		}
+		List<ParentsView> parents = new ArrayList<>();
+		List<ParentsView> children = new ArrayList<>();
+		List<ParentsView> siblings = new ArrayList<>();
+		for (JsonNode link : document.path("childAndParentsRelationships")) {
+			ParentsView view = new ParentsView(text(link.path("id")), relative(people, link.path("child")),
+					relative(people, link.path("parent1")), parentType(link.path("parent1Facts")),
+					relative(people, link.path("parent2")), parentType(link.path("parent2Facts")));
+			if (refersTo(link.path("child"), personId)) {
+				parents.add(view);
+			}
+			else if (refersTo(link.path("parent1"), personId) || refersTo(link.path("parent2"), personId)) {
+				children.add(view);
+			}
+			else {
+				siblings.add(view);
+			}
+		}
+		List<SpouseView> spouses = new ArrayList<>();
+		for (JsonNode couple : document.path("relationships")) {
+			JsonNode spouse = null;
+			if (refersTo(couple.path("person1"), personId)) {
+				spouse = couple.path("person2");
+			}
+			else if (refersTo(couple.path("person2"), personId)) {
+				spouse = couple.path("person1");
+			}
+			if (spouse != null && "Couple".equals(shortType(text(couple.path("type"))))) {
+				spouses.add(new SpouseView(text(couple.path("id")), relative(people, spouse),
+						facts(couple.path("facts"))));
+			}
+		}
+		return new RelativesView(personId, parents, spouses, children, siblings);
+	}
+
+	static List<SourceView> sources(JsonNode document) {
+		List<SourceView> sources = new ArrayList<>();
+		for (JsonNode reference : document.path("persons").path(0).path("sources")) {
+			String descriptionId = text(reference.path("descriptionId"));
+			JsonNode description = byId(document.path("sourceDescriptions"), descriptionId);
+			sources.add(new SourceView(text(reference.path("id")), descriptionId, title(description),
+					text(description.path("about")), citation(description),
+					text(description.path("notes").path(0).path("text"))));
+		}
+		return sources;
+	}
+
+	static List<NoteView> notes(JsonNode document) {
+		List<NoteView> notes = new ArrayList<>();
+		for (JsonNode note : document.path("persons").path(0).path("notes")) {
+			notes.add(new NoteView(text(note.path("id")), text(note.path("subject")), text(note.path("text"))));
+		}
+		return notes;
+	}
+
+	static List<MemoryView> memories(JsonNode document) {
+		List<MemoryView> memories = new ArrayList<>();
+		for (JsonNode memory : document.path("sourceDescriptions")) {
+			memories.add(new MemoryView(text(memory.path("id")), title(memory), text(memory.path("mediaType")),
+					text(memory.path("about"))));
+		}
+		return memories;
+	}
+
+	static List<PersonHit> people(JsonNode feed) {
+		List<PersonHit> hits = new ArrayList<>();
+		for (JsonNode entry : feed.path("entries")) {
+			String id = text(entry.path("id"));
+			JsonNode display = byId(entry.path("content").path("gedcomx").path("persons"), id).path("display");
+			hits.add(new PersonHit(id, text(display.path("name")), text(display.path("gender")),
+					text(display.path("birthDate")), text(display.path("birthPlace")),
+					text(display.path("deathDate")), text(display.path("deathPlace")), personUrl(id)));
+		}
+		return hits;
+	}
+
+	static List<PlaceHit> places(JsonNode feed) {
+		List<PlaceHit> hits = new ArrayList<>();
+		for (JsonNode entry : feed.path("entries")) {
+			// Первым идёт само место, за ним — места, в которые оно входит
+			JsonNode place = entry.path("content").path("gedcomx").path("places").path(0);
+			hits.add(new PlaceHit(text(place.path("id")), text(place.path("display").path("fullName")),
+					text(place.path("display").path("type")), number(place.path("latitude")),
+					number(place.path("longitude"))));
+		}
+		return hits;
+	}
+
+	static List<RecordHit> records(JsonNode feed) {
+		List<RecordHit> hits = new ArrayList<>();
+		for (JsonNode entry : feed.path("entries")) {
+			JsonNode document = entry.path("content").path("gedcomx");
+			String id = text(entry.path("id"));
+			String principal = null;
+			List<String> others = new ArrayList<>();
+			for (JsonNode person : document.path("persons")) {
+				String name = name(person);
+				if (principal == null && person.path("principal").asBoolean(false)) {
+					principal = name;
+				}
+				else if (name != null) {
+					others.add(name);
+				}
+			}
+			JsonNode record = ofType(document, "Record");
+			JsonNode coverage = record.path("coverage").path(0);
+			hits.add(new RecordHit(id, principal, title(record), collection(document, record),
+					text(coverage.path("temporal").path("original")),
+					text(coverage.path("spatial").path("original")), others, recordUrl(id)));
+		}
+		return hits;
+	}
+
+	static RecordView record(String recordId, JsonNode document) {
+		JsonNode record = ofType(document, "Record");
+		JsonNode coverage = record.path("coverage").path(0);
+		List<RecordPerson> people = new ArrayList<>();
+		for (JsonNode person : document.path("persons")) {
+			String gender = text(person.path("display").path("gender"));
+			people.add(new RecordPerson(name(person),
+					(gender != null) ? gender : shortType(text(person.path("gender").path("type"))),
+					facts(person.path("facts"))));
+		}
+		return new RecordView(recordId, title(record), collection(document, record), citation(record),
+				text(coverage.path("temporal").path("original")), text(coverage.path("spatial").path("original")),
+				people, text(ofType(document, "DigitalArtifact").path("about")), recordUrl(recordId));
+	}
+
+	private static List<FactView> facts(JsonNode nodes) {
+		List<FactView> facts = new ArrayList<>();
+		for (JsonNode fact : nodes) {
+			facts.add(new FactView(text(fact.path("id")), shortType(text(fact.path("type"))),
+					text(fact.path("value")), text(fact.path("date").path("original")),
+					text(fact.path("place").path("original"))));
+		}
+		return facts;
+	}
+
+	private static RelativeView relative(Map<String, RelativeView> people, JsonNode reference) {
+		String id = text(reference.path("resourceId"));
+		return (id != null) ? people.getOrDefault(id, new RelativeView(id, null, null, null, false)) : null;
+	}
+
+	private static boolean refersTo(JsonNode reference, String personId) {
+		return personId.equals(text(reference.path("resourceId")));
+	}
+
+	private static String parentType(JsonNode facts) {
+		return shortType(text(facts.path(0).path("type")));
+	}
+
+	private static JsonNode byId(JsonNode nodes, String id) {
+		return StreamSupport.stream(nodes.spliterator(), false)
+			.filter((node) -> id != null && id.equals(text(node.path("id"))))
+			.findFirst()
+			.orElseGet(() -> nodes.path(-1));
+	}
+
+	private static JsonNode ofType(JsonNode document, String type) {
+		JsonNode descriptions = document.path("sourceDescriptions");
+		return StreamSupport.stream(descriptions.spliterator(), false)
+			.filter((node) -> type.equals(shortType(text(node.path("resourceType")))))
+			.findFirst()
+			.orElseGet(() -> descriptions.path(-1));
+	}
+
+	private static String collection(JsonNode document, JsonNode record) {
+		return title(byId(document.path("sourceDescriptions"),
+				text(record.path("componentOf").path("descriptionId"))));
+	}
+
+	private static String title(JsonNode description) {
+		return text(description.path("titles").path(0).path("value"));
+	}
+
+	private static String citation(JsonNode description) {
+		String value = text(description.path("citations").path(0).path("value"));
+		return (value != null) ? value.replaceAll("</?[a-zA-Z]+>", "") : null;
+	}
+
+	private static String name(JsonNode person) {
+		String displayed = text(person.path("display").path("name"));
+		return (displayed != null) ? displayed : fullText(person.path("names").path(0));
+	}
+
+	private static String fullText(JsonNode name) {
+		return text(name.path("nameForms").path(0).path("fullText"));
+	}
+
+	private static String personUrl(String id) {
+		return SITE + "/tree/person/details/" + id;
+	}
+
+	private static String recordUrl(String id) {
+		return SITE + "/ark:/61903/1:1:" + id;
+	}
+
+	private static Double number(JsonNode node) {
+		return node.isNumber() ? node.asDouble() : null;
+	}
+
+	private static String text(JsonNode node) {
+		return node.isMissingNode() || node.isNull() ? null : node.asString();
+	}
+
+	private static String shortType(String type) {
+		if (type == null) {
+			return null;
+		}
+		return type.startsWith("data:,") ? decode(type.substring("data:,".length()))
+				: type.substring(type.lastIndexOf('/') + 1);
+	}
+
+	/**
+	 * Свои названия фактов FamilySearch отдаёт в URL-кодировке, но изредка и как есть.
+	 */
+	private static String decode(String value) {
+		try {
+			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+		}
+		catch (IllegalArgumentException ex) {
+			return value;
+		}
+	}
+
+}
