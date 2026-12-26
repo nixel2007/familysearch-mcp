@@ -7,6 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -35,7 +36,9 @@ class FamilySearchHttp {
 
 	private final RestClient restClient;
 
-	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final JsonMapper jsonMapper = JsonMapper.builder()
+		.changeDefaultPropertyInclusion((inclusion) -> inclusion.withValueInclusion(Include.NON_EMPTY))
+		.build();
 
 	FamilySearchHttp(RestClient restClient) {
 		this.restClient = restClient;
@@ -86,7 +89,7 @@ class FamilySearchHttp {
 		}
 	}
 
-	Written post(String token, String path, Map<String, Object> body, String subject) {
+	Written post(String token, String path, GedcomxDocument body, String subject) {
 		return send(this.restClient.post()
 			.uri(path)
 			.header(HttpHeaders.CONTENT_TYPE, FS_JSON)

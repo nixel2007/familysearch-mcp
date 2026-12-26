@@ -304,6 +304,16 @@ class EditTests {
 			.isThrownBy(() -> this.editor.deleteNote("token-1", "TEST-AAA", "../../TEST-BBB", REASON));
 	}
 
+	@Test
+	void linksOnlyPeopleWithIds() {
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.linkParents("token-1", null, "TEST-BBB", null, null, null, REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.linkSpouses("token-1", "TEST-AAA", null, null, REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+	}
+
 	private void readCurrent() {
 		read(PERSON, CURRENT);
 	}
