@@ -231,13 +231,28 @@ class MergeTests {
 
 	@Test
 	void takesTheMarkBack() {
-		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match/TEST-BBB"))
+		read(PERSONS + "TEST-AAA/not-a-match", """
+				{"persons": [
+				  {"id": "TEST-CCC", "links": {"non-match": {"href": "%1$sTEST-AAA/not-a-match/nm-1?flag=fsh"}}},
+				  {"id": "TEST-BBB", "links": {"non-match": {"href": "%1$sTEST-AAA/not-a-match/nm-2?flag=fsh"}}}]}
+				""".formatted(PERSONS));
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match?id=nm-2"))
 			.andExpect(method(HttpMethod.DELETE))
 			.andExpect(header("X-Reason", EditTests.ENCODED_REASON))
 			.andRespond(withNoContent());
 
 		assertThat(this.merge.unmarkDifferent("token-1", "TEST-AAA", "TEST-BBB", REASON).done())
 			.contains("no longer marked");
+	}
+
+	@Test
+	void saysSoWhenThereIsNoMarkToTakeBack() {
+		read(PERSONS + "TEST-AAA/not-a-match", "{\"persons\": [{\"id\": \"TEST-CCC\"}]}");
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.merge.unmarkDifferent("token-1", "TEST-AAA", "TEST-BBB", REASON))
+			.withMessageContaining("mark")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
 	}
 
 	@Test

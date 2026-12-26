@@ -32,7 +32,8 @@ class MergeTools {
 			description = "Shows whether two people can be merged as duplicates and what the merge would do: what only "
 					+ "one of them has and where they conflict. Changes nothing. For relationships and "
 					+ "sources only the id is given; look it up with get_relatives or get_sources. Notes are not "
-					+ "listed: FamilySearch moves them to the survivor by itself.",
+					+ "listed: FamilySearch moves them to the survivor by itself. See get_not_a_match too: such a mark "
+					+ "does not stop a merge.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	MergeView comparePeople(@McpToolParam(description = SURVIVOR, required = true) String survivorId,
 			@McpToolParam(description = DUPLICATE, required = true) String duplicateId) {
@@ -78,9 +79,9 @@ class MergeTools {
 	}
 
 	@McpTool(name = "mark_not_a_match", title = "Mark two people as different",
-			description = "Records that two similar people are not the same person, so that nobody merges them by "
-					+ "mistake. Do it only when the sources show it. The tree is shared worldwide, so others will see "
-					+ "this. unmark_not_a_match takes it back.")
+			description = "Records that two similar people are not the same person, so that FamilySearch does not offer "
+					+ "them as duplicates. Merging them stays possible. Do it only when the sources show it. The tree "
+					+ "is shared worldwide, so others will see this. unmark_not_a_match takes it back.")
 	Result markNotAMatch(@McpToolParam(description = "Id of one person", required = true) String personId,
 			@McpToolParam(description = "Id of the other person", required = true) String otherPersonId,
 			@McpToolParam(description = "Why these are different people, citing the sources",
