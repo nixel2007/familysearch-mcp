@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.store.SecretStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,8 +28,11 @@ public class FamilySearchSession {
 
 	private final FamilySearchClient client;
 
-	public FamilySearchSession(FamilySearchClient client) {
+	private final SecretStore store;
+
+	public FamilySearchSession(FamilySearchClient client, SecretStore store) {
 		this.client = client;
+		this.store = store;
 	}
 
 	/**

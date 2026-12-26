@@ -39,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = { "app.public-url=http://localhost", "app.owner-name=owner",
-		"app.owner-password=test-owner-password-123", "app.client-secret=test-client-secret-1234567890" })
+		"app.owner-password=test-owner-password-123", "app.client-secret=test-client-secret-1234567890",
+		"app.data-dir=${java.io.tmpdir}/familysearch-mcp-test-${random.uuid}" })
 @AutoConfigureMockMvc
 class McpServerTests {
 
@@ -73,7 +74,8 @@ class McpServerTests {
 					containsString("/.well-known/oauth-protected-resource/mcp")));
 		this.mvc.perform(get("/.well-known/oauth-protected-resource/mcp"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.authorization_servers[0]").value("http://localhost"));
+			.andExpect(jsonPath("$.authorization_servers[0]").value("http://localhost"))
+			.andExpect(jsonPath("$.resource_name").value("FamilySearch"));
 		this.mvc.perform(get("/.well-known/oauth-authorization-server"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code_challenge_methods_supported", hasItem("S256")))
@@ -92,7 +94,7 @@ class McpServerTests {
 		given(this.familySearch.person(TOKEN, "KWCB-XXX")).willReturn(
 				new PersonView("KWCB-XXX", "Иван Петров", "Male", false, "1865-1920", List.of(), List.of(), "url"));
 		uploadToken();
-		String accessToken = authorize();
+		String accessToken = refresh(JsonPath.read(authorize(), "$.refresh_token"));
 
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
@@ -162,7 +164,7 @@ class McpServerTests {
 			.getRedirectedUrl();
 		assertThat(location).startsWith(CALLBACK);
 		String code = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("code");
-		String tokens = this.mvc
+		return this.mvc
 			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
 				.param("grant_type", "authorization_code")
 				.param("code", code)
@@ -171,6 +173,18 @@ class McpServerTests {
 				.param("resource", "http://localhost/mcp"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.refresh_token").exists())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+	}
+
+	private String refresh(String refreshToken) throws Exception {
+		String tokens = this.mvc
+			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
+				.param("grant_type", "refresh_token")
+				.param("refresh_token", refreshToken)
+				.param("resource", "http://localhost/mcp"))
+			.andExpect(status().isOk())
 			.andReturn()
 			.getResponse()
 			.getContentAsString();

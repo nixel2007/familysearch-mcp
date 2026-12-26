@@ -74,6 +74,20 @@ class FamilySearchClientTests {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "'data:,%D0%A1%D0%BE%D1%81%D0%BB%D0%BE%D0%B2%D0%B8%D0%B5',Сословие", "'data:,Will+Written',Will Written",
+			"'data:,%22Presented+to+Society%22','\"Presented to Society\"'", "'data:,100% sure',100% sure",
+			"http://gedcomx.org/MilitaryService,MilitaryService" })
+	void readsCustomFactTypes(String type, String expected) {
+		String body = "{\"persons\": [{\"id\": \"KWCB-XXX\", \"facts\": [{\"id\": \"f-1\", \"type\": \"%s\"}]}]}"
+			.formatted(type);
+		this.familySearch.expect(requestTo(PERSON_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+		assertThat(this.client.person("token-1", "KWCB-XXX").facts()).singleElement()
+			.extracting(PersonView.FactView::type)
+			.isEqualTo(expected);
+	}
+
+	@ParameterizedTest
 	@CsvSource({ "400,NOT_FOUND", "401,SESSION_EXPIRED", "403,FORBIDDEN", "404,NOT_FOUND", "410,DELETED",
 			"429,THROTTLED", "500,UPSTREAM" })
 	void explainsWhyPersonIsUnavailable(int status, Reason reason) {

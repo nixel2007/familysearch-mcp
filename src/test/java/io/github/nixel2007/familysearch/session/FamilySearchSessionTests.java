@@ -3,6 +3,8 @@ package io.github.nixel2007.familysearch.session;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.store.InMemorySecretStore;
+import io.github.nixel2007.familysearch.store.SecretStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -24,7 +26,28 @@ class FamilySearchSessionTests {
 
 	private final FamilySearchClient client = mock(FamilySearchClient.class);
 
-	private final FamilySearchSession session = new FamilySearchSession(this.client);
+	private final SecretStore store = new InMemorySecretStore();
+
+	private final FamilySearchSession session = new FamilySearchSession(this.client, this.store);
+
+	@Test
+	void restoresTokenAfterRestart() {
+		given(this.client.currentUser(TOKEN)).willReturn("nixel2007");
+		this.session.replace(TOKEN);
+
+		assertThat(new FamilySearchSession(this.client, this.store).token()).isEqualTo(TOKEN);
+	}
+
+	@Test
+	void doesNotRestoreExpiredToken() {
+		given(this.client.currentUser(TOKEN)).willReturn("nixel2007")
+			.willThrow(new FamilySearchException(Reason.SESSION_EXPIRED, "401"));
+		this.session.replace(TOKEN);
+		this.session.keepAlive();
+
+		FamilySearchSession restarted = new FamilySearchSession(this.client, this.store);
+		assertThatExceptionOfType(FamilySearchException.class).isThrownBy(restarted::token);
+	}
 
 	@Test
 	void hasNoTokenAtFirst() {
