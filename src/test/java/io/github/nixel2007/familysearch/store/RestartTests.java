@@ -11,11 +11,16 @@ import java.util.stream.Stream;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import io.github.nixel2007.familysearch.FamilysearchMcpApplication;
+import io.github.nixel2007.familysearch.agent.TestAgent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.client.metadata.ClientIdMetadataDocumentResolver;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -76,7 +81,7 @@ class RestartTests {
 			Instant now = Instant.now();
 			first.getBean(OAuth2AuthorizationService.class)
 				.save(OAuth2Authorization
-					.withRegisteredClient(first.getBean(RegisteredClientRepository.class).findByClientId("claude"))
+					.withRegisteredClient(first.getBean(RegisteredClientRepository.class).findByClientId(TestAgent.CLAUDE))
 					.principalName("owner")
 					.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
 					.refreshToken(new OAuth2RefreshToken("refresh-1", now, now.plusSeconds(600)))
@@ -106,10 +111,24 @@ class RestartTests {
 	}
 
 	private ConfigurableApplicationContext start(String clientSecret) {
-		return new SpringApplicationBuilder(FamilysearchMcpApplication.class).run("--server.port=0",
+		return new SpringApplicationBuilder(FamilysearchMcpApplication.class, Web.class).run("--server.port=0",
 				"--app.public-url=http://localhost", "--app.allowed-emails=owner@gmail.com",
 				"--GOOGLE_CLIENT_ID=test-google-client", "--GOOGLE_CLIENT_SECRET=test-google-secret",
 				"--app.client-secret=" + clientSecret, "--app.data-dir=" + this.dataDir);
+	}
+
+	/**
+	 * Stands in for the web where agents publish their documents.
+	 */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class Web {
+
+		@Bean
+		@Primary
+		ClientIdMetadataDocumentResolver documents() {
+			return (address) -> TestAgent.claudeDocument();
+		}
+
 	}
 
 	private List<String> filesOnDisk() throws IOException {

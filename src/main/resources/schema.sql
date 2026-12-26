@@ -44,3 +44,9 @@ CREATE TABLE IF NOT EXISTS oauth2_authorization (
     device_code_metadata blob DEFAULT NULL,
     PRIMARY KEY (id)
 );
+
+-- The client ID is the address of the agent's document
+ALTER TABLE oauth2_authorization ALTER COLUMN registered_client_id SET DATA TYPE varchar(500);
+
+-- Connections of the only client from the time when it was set up by hand
+DELETE FROM oauth2_authorization WHERE registered_client_id = 'claude';

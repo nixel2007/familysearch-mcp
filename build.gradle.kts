@@ -29,6 +29,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
+	implementation("com.github.ben-manes.caffeine:caffeine")
 	implementation("org.springaicommunity:mcp-authorization-server-spring-boot:0.1.15")
 	implementation("org.springaicommunity:mcp-server-security-spring-boot:0.1.15")
 	implementation("org.springframework.ai:spring-ai-starter-mcp-server-webmvc")
