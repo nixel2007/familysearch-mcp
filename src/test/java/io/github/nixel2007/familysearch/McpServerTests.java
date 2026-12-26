@@ -139,7 +139,7 @@ class McpServerTests {
 							"find_duplicates", "find_record_hints", "search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
-							"save_source", "detach_source", "delete_source", "save_note", "delete_note",
+							"save_source", "tag_source", "detach_source", "delete_source", "save_note", "delete_note",
 							"compare_people", "merge_people", "undo_merge", "mark_not_a_match",
 							"unmark_not_a_match", "get_not_a_match", "get_changes", "restore_change", "restore_person","add_story", "create_upload_link", "delete_memory")))
 			.andExpect(jsonPath("$.result.tools[?(@.name == 'restore_change')].description",
@@ -185,6 +185,22 @@ class McpServerTests {
 		then(this.editor).should().linkSpouses(TOKEN, "KWCB-XXX", "KWCB-YYY", inTula, "r");
 		then(this.editor).should()
 			.createPerson(TOKEN, new NewPerson("Иван", null, "Male", false, inTula, inRyazan), false, "r");
+	}
+
+	@Test
+	void sourceIsTaggedWhenAddedAndLater() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+		String accessToken = accessToken();
+
+		call(accessToken, "add_source", """
+				{"personId": "KWCB-XXX", "title": "t", "tags": ["Name", "Birth"], "reason": "r"}""");
+		call(accessToken, "tag_source", """
+				{"personId": "KWCB-XXX", "referenceId": "ref-1", "tags": ["Death"], "reason": "r"}""");
+
+		then(this.editor).should()
+			.addSource(TOKEN, "KWCB-XXX", new EditView.Source("t", null, null, null), List.of("Name", "Birth"), "r");
+		then(this.editor).should().tagSource(TOKEN, "KWCB-XXX", "ref-1", List.of("Death"), "r");
 	}
 
 	private void call(String accessToken, String tool, String arguments) throws Exception {

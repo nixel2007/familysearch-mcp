@@ -38,7 +38,8 @@ class ServerInfoConfiguration {
 			stops and lists possible duplicates if FamilySearch finds any) and \
 			get_relatives before adding a relationship. To change a fact, name or note, pass its id, otherwise a \
 			second one appears. Only save_fact, save_couple_fact and save_name are safe to repeat after a failed call: \
-			they add nothing if exactly the same is there already. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
+			they add nothing if exactly the same is there already. In reason, name the \
+			source the edit rests on. When adding a source, tag what it supports. Changing or deleting a fact, a name, \
 			a note or a source returns the previous content in before, so the edit can be undone.
 
 			Undoing. get_changes shows the change history. To undo an edit, save the values from before under the same \

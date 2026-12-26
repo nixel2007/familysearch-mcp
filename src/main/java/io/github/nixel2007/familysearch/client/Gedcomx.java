@@ -180,7 +180,8 @@ final class Gedcomx {
 				return new SourceView(reference.id(), reference.descriptionId(),
 						source.map(SourceDescription::title).orElse(null),
 						source.map(SourceDescription::about).orElse(null), source.map(Gedcomx::citation).orElse(null),
-						source.map(SourceDescription::note).orElse(null));
+						source.map(SourceDescription::note).orElse(null),
+						reference.tags().stream().map((tag) -> shortType(tag.resource())).toList());
 			})
 			.toList();
 	}

@@ -11,9 +11,11 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
+import io.github.nixel2007.familysearch.client.AttachmentsView.SourceView;
 import io.github.nixel2007.familysearch.client.EditView.Fact;
 import io.github.nixel2007.familysearch.client.EditView.Name;
 import io.github.nixel2007.familysearch.client.EditView.NewPerson;
@@ -66,6 +68,12 @@ public class FamilySearchEditor {
 			"Probate", "Property", "Religion", "Residence", "Retirement", "Separation", "Stillbirth", "Will");
 
 	private static final Set<String> FAMILYSEARCH_FACTS = Set.of("LifeSketch", "TitleOfNobility");
+
+	/**
+	 * FamilySearch answers with an unclear error to any other tag.
+	 */
+	private static final List<String> SOURCE_TAGS = List.of("Name", "Gender", "Birth", "Christening", "Death",
+			"Burial", "Cremation", "Stillbirth", "BarMitzvah");
 
 	private static final int MATCH_COUNT = 10;
 
@@ -342,11 +350,60 @@ public class FamilySearchEditor {
 		return new Result("Relationship deleted, the people stay", relationshipId, null);
 	}
 
-	public Result addSource(String token, String personId, Source source, String reason) {
+	/**
+	 * Replaces all tags: FamilySearch keeps only those that are sent.
+	 */
+	public Result tagSource(String token, String personId, String referenceId, List<String> tags, String reason) {
+		Attribution attribution = attribution(reason);
+		List<ResourceReference> wanted = sourceTags(tags);
+		SourceView attached = attachedSources(token, personId).stream()
+			.filter((source) -> source.referenceId().equals(referenceId))
+			.findFirst()
+			.orElseThrow(() -> FamilySearchHttp.notFound("source " + referenceId + " of " + personId));
+		SourceReference reference = new SourceReference(referenceId, SOURCE_ADDRESS + attached.descriptionId(), null,
+				wanted, attribution);
+		changePerson(token, personId, GedcomxDocument.of(Person.change(personId, reference)),
+				"source of " + personId);
+		return new Result("Source tags changed", referenceId, Content.ofTags(attached.tags()));
+	}
+
+	private List<SourceView> attachedSources(String token, String personId) {
+		requireId(personId);
+		return Gedcomx
+			.sources(this.http.read("sources of " + personId, () -> this.api.sources(bearer(token), personId)));
+	}
+
+	private static List<ResourceReference> sourceTags(List<String> tags) {
+		if (tags == null) {
+			return List.of();
+		}
+		return tags.stream().distinct().map((tag) -> {
+			if (!SOURCE_TAGS.contains(tag)) {
+				throw new IllegalArgumentException(
+						"FamilySearch has no source tag " + tag + ". Possible: " + String.join(", ", SOURCE_TAGS) + ".");
+			}
+			return new ResourceReference(GEDCOMX + tag, null);
+		}).toList();
+	}
+
+	public Result addSource(String token, String personId, Source source, List<String> tags, String reason) {
 		Attribution attribution = attribution(reason);
 		requireId(personId);
 		if (!StringUtils.hasText(source.title())) {
 			throw new IllegalArgumentException("Give the source title.");
+		}
+		List<ResourceReference> supported = sourceTags(tags);
+		List<SourceView> sameLink = !StringUtils.hasText(source.url()) ? List.of()
+				: attachedSources(token, personId).stream()
+					.filter((attached) -> source.url().equals(attached.url()))
+					.toList();
+		Optional<SourceView> repeated = sameLink.stream()
+			.filter((attached) -> source.title().equals(attached.title()))
+			.findFirst();
+		if (repeated.isPresent()) {
+			return new Result("Nothing added, a source with this title and link is attached already. To change its "
+					+ "tags, call tag_source with referenceId " + repeated.get().referenceId(),
+					repeated.get().descriptionId(), null);
 		}
 		GedcomxDocument description = GedcomxDocument.of(SourceDescription.of(null, source, attribution));
 		Written created = this.http.write("creating a source",
@@ -355,7 +412,8 @@ public class FamilySearchEditor {
 			throw new FamilySearchException(FamilySearchException.Reason.UPSTREAM,
 					"FamilySearch created the source but gave no id, so it is not attached to the person.");
 		}
-		SourceReference reference = new SourceReference(null, SOURCE_ADDRESS + created.id(), null, attribution);
+		SourceReference reference = new SourceReference(null, SOURCE_ADDRESS + created.id(), null, supported,
+				attribution);
 		try {
 			changePerson(token, personId, GedcomxDocument.of(Person.change(personId, reference)),
 					"source of " + personId);
@@ -364,7 +422,11 @@ public class FamilySearchEditor {
 			throw new FamilySearchException(ex.reason(),
 					"Source " + created.id() + " was created but not attached. " + ex.getMessage());
 		}
-		return new Result("Source created and attached", created.id(), null);
+		String warning = sameLink.isEmpty() ? ""
+				: sameLink.stream()
+					.map(SourceView::descriptionId)
+					.collect(Collectors.joining(", ", ". The person already has a source with the same link: ", ""));
+		return new Result("Source created and attached" + warning, created.id(), null);
 	}
 
 	public Result saveSource(String token, String descriptionId, Source source, String reason) {
