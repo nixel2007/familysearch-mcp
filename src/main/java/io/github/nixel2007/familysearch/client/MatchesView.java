@@ -25,12 +25,12 @@ public final class MatchesView {
 	}
 
 	/**
-	 * FamilySearch allows showing no more than this about a hinted record.
+	 * Nothing from the record itself: FamilySearch lets apps show only the title of a
+	 * hinted record and the confidence.
 	 * @param confidence from 1 to 5, the higher the surer
 	 * @param status Pending, Accepted or Rejected
 	 */
-	public record RecordHint(String id, String name, String title, Integer confidence, Double score, String status,
-			String url) {
+	public record RecordHint(String id, String title, Integer confidence, Double score, String status, String url) {
 	}
 
 }

@@ -263,14 +263,7 @@ final class Gedcomx {
 	static List<RecordHint> recordHints(GedcomxFeed feed) {
 		return feed.entries().stream().map((entry) -> {
 			String id = entry.id().substring(entry.id().lastIndexOf(':') + 1);
-			String name = entry.document()
-				.persons()
-				.stream()
-				.filter((person) -> Boolean.TRUE.equals(person.principal()))
-				.findFirst()
-				.map(Gedcomx::displayName)
-				.orElse(null);
-			return new RecordHint(id, name, entry.title(), entry.confidence(), entry.score(), matchStatus(entry),
+			return new RecordHint(id, entry.title(), entry.confidence(), entry.score(), matchStatus(entry),
 					recordUrl(id));
 		}).toList();
 	}
