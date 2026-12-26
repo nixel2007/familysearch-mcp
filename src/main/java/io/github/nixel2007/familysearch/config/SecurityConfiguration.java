@@ -6,6 +6,7 @@ import io.github.nixel2007.familysearch.agent.AgentRefreshTokens;
 import io.github.nixel2007.familysearch.agent.AgentRequestConverter;
 import io.github.nixel2007.familysearch.agent.Agents;
 import io.github.nixel2007.familysearch.session.UploadKeys;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springaicommunity.mcp.security.authorizationserver.config.LocalhostWildcardPortValidator;
 
@@ -203,6 +204,9 @@ class SecurityConfiguration {
 	@Order(5)
 	SecurityFilterChain pages(HttpSecurity http, AppProperties properties, ClientRegistrationRepository clients) {
 		return http.authorizeHttpRequests((requests) -> requests
+			// Otherwise a refusal turns into a sign-in
+			.dispatcherTypeMatchers(DispatcherType.ERROR)
+			.permitAll()
 			.requestMatchers("/actuator/health", "/favicon.ico", "/icon.svg", "/icon-192.png",
 					SignInPagesConfiguration.REFUSED)
 			.permitAll()

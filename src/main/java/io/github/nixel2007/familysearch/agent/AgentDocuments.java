@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Duration;
 
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.FilteredHostException;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -68,7 +69,7 @@ public class AgentDocuments implements ClientIdMetadataDocumentResolver {
 				.exchange((request, response) -> read(response));
 			return new Result(description, NOT_CACHED);
 		}
-		catch (HttpMessageNotReadableException ex) {
+		catch (HttpMessageNotReadableException | FilteredHostException | IllegalArgumentException ex) {
 			throw new InvalidClientMetadataException("The agent's address does not lead to its description",
 					address.toString(), ex);
 		}
