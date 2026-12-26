@@ -1,10 +1,5 @@
 package io.github.nixel2007.familysearch.session;
 
-import io.github.nixel2007.familysearch.client.FamilySearchException;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,16 +25,6 @@ class SessionApiController {
 	@PostMapping("/api/session")
 	SessionOwner upload(@RequestBody TokenUpload upload) {
 		return new SessionOwner(this.session.replace(upload.token()));
-	}
-
-	@ExceptionHandler
-	ProblemDetail malformedToken(IllegalArgumentException ex) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
-	}
-
-	@ExceptionHandler
-	ProblemDetail refusedByFamilySearch(FamilySearchException ex) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
 	}
 
 }

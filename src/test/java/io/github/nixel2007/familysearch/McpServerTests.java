@@ -8,8 +8,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
+import io.github.nixel2007.familysearch.client.FamilySearchMemories;
+import io.github.nixel2007.familysearch.client.FamilySearchMemories.Memory;
 import io.github.nixel2007.familysearch.client.PersonView;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +32,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.AdditionalMatchers.aryEq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.times;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -60,6 +69,9 @@ class McpServerTests {
 
 	@MockitoBean
 	private FamilySearchClient familySearch;
+
+	@MockitoBean
+	private FamilySearchMemories memories;
 
 	@Test
 	void healthIsPublic() throws Exception {
@@ -118,7 +130,8 @@ class McpServerTests {
 							"search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
-							"save_source", "detach_source", "delete_source", "save_note", "delete_note")))
+							"save_source", "detach_source", "delete_source", "save_note", "delete_note",
+							"compare_people", "merge_people", "add_story", "create_upload_link", "delete_memory")))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc
 			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")
@@ -137,7 +150,42 @@ class McpServerTests {
 	}
 
 	@Test
-	void sessionPageRequiresOwnerAndOffersUserscript() throws Exception {
+	void fileGoesThroughSingleUseLink() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+		String accessToken = JsonPath.read(authorize(), "$.access_token");
+		Memory memory = new Memory("KWCB-XXX", "Скан", null, "Document");
+		byte[] scan = { 1, 2, 3 };
+		given(this.memories.upload(any(), any(), any(), any()))
+			.willReturn(new EditView.Result("Memory uploaded and attached", "12345", null));
+
+		String answer = this.mvc
+			.perform(rpc("tools/call",
+					"{\"name\": \"create_upload_link\", \"arguments\": {\"personId\": \"KWCB-XXX\", "
+							+ "\"title\": \"Скан\", \"type\": \"Document\"}}")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString(StandardCharsets.UTF_8);
+		Matcher link = Pattern.compile("http://localhost(/api/memories/[A-Za-z0-9_-]{40,})").matcher(answer);
+		assertThat(link.find()).as("upload link in " + answer).isTrue();
+
+		this.mvc.perform(post(link.group(1)).contentType(MediaType.IMAGE_JPEG).content(scan))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value("12345"));
+		this.mvc.perform(post(link.group(1)).contentType(MediaType.IMAGE_JPEG).content(scan))
+			.andExpect(status().isNotFound())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.detail", containsString("create_upload_link")));
+		then(this.memories).should(times(1)).upload(any(), any(), any(), any());
+		// MockMvc adds a charset to the content type
+		then(this.memories).should()
+			.upload(eq(TOKEN), eq(memory), argThat(MediaType.IMAGE_JPEG::equalsTypeAndSubtype), aryEq(scan));
+	}
+
+	@Test
+	void sessionPageRequiresOwnerAndOffersUserscript()throws Exception {
 		this.mvc.perform(get("/session").accept(MediaType.TEXT_HTML))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(redirectedUrl("/login"));

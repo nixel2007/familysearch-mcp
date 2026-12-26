@@ -1,0 +1,171 @@
+package io.github.nixel2007.familysearch.client;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import io.github.nixel2007.familysearch.client.EditView.Result;
+import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.client.FamilySearchHttp.Permission;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Merge;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
+import io.github.nixel2007.familysearch.client.MergeView.Choices;
+import io.github.nixel2007.familysearch.client.MergeView.Conflict;
+import io.github.nixel2007.familysearch.client.MergeView.Item;
+import tools.jackson.databind.JsonNode;
+
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+
+/**
+ * Merges duplicates in the FamilySearch tree.
+ */
+public class FamilySearchMerge {
+
+	private static final String PERSONS = "/platform/tree/persons/";
+
+	private final FamilySearchHttp http;
+
+	public FamilySearchMerge(RestClient restClient) {
+		this.http = new FamilySearchHttp(restClient);
+	}
+
+	/**
+	 * FamilySearch's own analysis. Every resource is an address that goes back into the
+	 * merge exactly as it came.
+	 */
+	private record Analysis(List<String> onlyInSurvivor, List<String> onlyInDuplicate, List<Pair> conflicts) {
+	}
+
+	private record Pair(String survivor, String duplicate) {
+	}
+
+	public MergeView compare(String token, String survivorId, String duplicateId) {
+		String path = mergePath(survivorId, duplicateId);
+		String subject = subject(survivorId, duplicateId);
+		Permission permission = this.http.permission(token, path, subject);
+		if (!permission.granted()) {
+			return new MergeView(survivorId, duplicateId, false, permission.warning(), List.of(), List.of(),
+					List.of());
+		}
+		Analysis analysis = analyse(token, path, subject);
+		Map<String, String> contents = new HashMap<>();
+		contents.putAll(conclusions(token, survivorId));
+		contents.putAll(conclusions(token, duplicateId));
+		return new MergeView(survivorId, duplicateId, true, null, items(analysis.onlyInSurvivor(), contents),
+				items(analysis.onlyInDuplicate(), contents),
+				analysis.conflicts()
+					.stream()
+					.map((pair) -> new Conflict(item(pair.survivor(), contents), item(pair.duplicate(), contents)))
+					.toList());
+	}
+
+	public Result merge(String token, String survivorId, String duplicateId, Choices choices, String reason) {
+		if (!StringUtils.hasText(reason)) {
+			throw new IllegalArgumentException("Give a reason: it goes into the FamilySearch change history.");
+		}
+		String path = mergePath(survivorId, duplicateId);
+		String subject = subject(survivorId, duplicateId);
+		Permission permission = this.http.permission(token, path, subject);
+		if (!permission.granted()) {
+			throw new FamilySearchException(Reason.REJECTED,
+					"FamilySearch does not allow " + subject + ". " + permission.warning());
+		}
+		this.http.post(token, path, GedcomxDocument.of(plan(analyse(token, path, subject), choices)), reason, subject);
+		return new Result("Merged, " + duplicateId + " now leads to " + survivorId, survivorId, null);
+	}
+
+	private static Merge plan(Analysis analysis, Choices choices) {
+		List<Pair> taken = choices.takeFromDuplicate()
+			.stream()
+			.map((id) -> analysis.conflicts()
+				.stream()
+				.filter((pair) -> id.equals(id(pair.duplicate())))
+				.findFirst()
+				.orElseThrow(() -> new IllegalArgumentException(
+						"The duplicate has no conflict " + id + ". See compare_people.")))
+			.distinct()
+			.toList();
+		for (String id : choices.leaveOut()) {
+			if (analysis.onlyInDuplicate().stream().noneMatch((resource) -> id.equals(id(resource)))) {
+				throw new IllegalArgumentException(
+						"Nothing that only the duplicate has is called " + id + ". See compare_people.");
+			}
+		}
+		Stream<String> copied = analysis.onlyInDuplicate()
+			.stream()
+			.filter((resource) -> !choices.leaveOut().contains(id(resource)));
+		return new Merge(references(Stream.concat(copied, taken.stream().map(Pair::duplicate))),
+				references(taken.stream().map(Pair::survivor)));
+	}
+
+	private Analysis analyse(String token, String path, String subject) {
+		JsonNode analysis = this.http.get(token, path, subject).path("mergeAnalyses").path(0);
+		if (analysis.isMissingNode()) {
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch gave no merge analysis: " + subject + ".");
+		}
+		return new Analysis(resources(analysis.path("survivorResources")),
+				resources(analysis.path("duplicateResources")),
+				analysis.path("conflictingResources")
+					.valueStream()
+					.map((pair) -> new Pair(resource(pair.path("survivorResource")),
+							resource(pair.path("duplicateResource"))))
+					.toList());
+	}
+
+	/**
+	 * Names and facts of a person by id, in words.
+	 */
+	private Map<String, String> conclusions(String token, String personId) {
+		JsonNode person = this.http.get(token, PERSONS + personId, "person " + personId).path("persons").path(0);
+		Map<String, String> conclusions = new HashMap<>();
+		Stream.of("names", "facts")
+			.flatMap((field) -> person.path(field).valueStream())
+			.forEach((node) -> conclusions.put(Gedcomx.text(node.path("id")), Gedcomx.describe(node)));
+		return conclusions;
+	}
+
+	private static List<Item> items(List<String> resources, Map<String, String> contents) {
+		return resources.stream().map((resource) -> item(resource, contents)).toList();
+	}
+
+	private static Item item(String resource, Map<String, String> contents) {
+		String id = id(resource);
+		String[] segments = resource.split("/");
+		return new Item(id, (segments.length > 1) ? segments[segments.length - 2] : null, contents.get(id));
+	}
+
+	private static List<String> resources(JsonNode references) {
+		return references.valueStream().map(FamilySearchMerge::resource).toList();
+	}
+
+	private static String resource(JsonNode reference) {
+		return reference.path("resource").asString("");
+	}
+
+	private static List<ResourceReference> references(Stream<String> resources) {
+		return resources.filter(StringUtils::hasText)
+			.map((resource) -> new ResourceReference(resource, null))
+			.toList();
+	}
+
+	private static String id(String resource) {
+		String path = resource.replaceFirst("[?#].*", "");
+		return path.substring(path.lastIndexOf('/') + 1);
+	}
+
+	private static String mergePath(String survivorId, String duplicateId) {
+		String path = PERSONS + FamilySearchHttp.requireId(survivorId) + "/merges/"
+				+ FamilySearchHttp.requireId(duplicateId);
+		if (survivorId.equals(duplicateId)) {
+			throw new IllegalArgumentException("A person cannot be merged into themselves.");
+		}
+		return path;
+	}
+
+	private static String subject(String survivorId, String duplicateId) {
+		return "merging " + duplicateId + " into " + survivorId;
+	}
+
+}

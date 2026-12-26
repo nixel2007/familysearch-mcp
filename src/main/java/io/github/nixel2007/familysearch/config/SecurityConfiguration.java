@@ -79,8 +79,21 @@ class SecurityConfiguration {
 			.build();
 	}
 
+	/**
+	 * The link itself is the permission: it is random, short-lived and works once.
+	 */
 	@Bean
 	@Order(4)
+	SecurityFilterChain memoryUpload(HttpSecurity http) {
+		return http.securityMatcher("/api/memories/*")
+			.authorizeHttpRequests((requests) -> requests.anyRequest().permitAll())
+			.csrf(AbstractHttpConfigurer::disable)
+			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.build();
+	}
+
+	@Bean
+	@Order(5)
 	SecurityFilterChain ownerPages(HttpSecurity http) {
 		return http.authorizeHttpRequests((requests) -> requests.requestMatchers("/actuator/health")
 			.permitAll()

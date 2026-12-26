@@ -35,6 +35,10 @@ class ServerInfoConfiguration {
 			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
 			a note or a source returns the previous content in before, so the edit can be undone.
 
+			Duplicates and files. compare_people shows what merging two people would do, merge_people merges them. \
+			create_upload_link gives a link to send a scan or photo to, add_story attaches a text. Memories are \
+			public.
+
 			Keep names, dates and places in the language of the source. If the session has expired, the owner needs \
 			to open FamilySearch in a browser or use this server's /session page.
 			""";

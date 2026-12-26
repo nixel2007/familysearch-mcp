@@ -12,24 +12,32 @@ import org.springframework.util.StringUtils;
  * document only mentions what it changes.
  */
 record GedcomxDocument(List<Person> persons, List<Couple> relationships,
-		List<ChildAndParents> childAndParentsRelationships, List<SourceDescription> sourceDescriptions) {
+		List<ChildAndParents> childAndParentsRelationships, List<SourceDescription> sourceDescriptions,
+		List<Merge> merges) {
 
 	static final String GEDCOMX = "http://gedcomx.org/";
 
 	static GedcomxDocument of(Person person) {
-		return new GedcomxDocument(List.of(person), null, null, null);
+		return new GedcomxDocument(List.of(person), null, null, null, null);
 	}
 
 	static GedcomxDocument of(Couple couple) {
-		return new GedcomxDocument(null, List.of(couple), null, null);
+		return new GedcomxDocument(null, List.of(couple), null, null, null);
 	}
 
 	static GedcomxDocument of(ChildAndParents family) {
-		return new GedcomxDocument(null, null, List.of(family), null);
+		return new GedcomxDocument(null, null, List.of(family), null, null);
 	}
 
 	static GedcomxDocument of(SourceDescription source) {
-		return new GedcomxDocument(null, null, null, List.of(source));
+		return new GedcomxDocument(null, null, null, List.of(source), null);
+	}
+
+	static GedcomxDocument of(Merge merge) {
+		return new GedcomxDocument(null, null, null, null, List.of(merge));
+	}
+
+	record Merge(List<ResourceReference> resourcesToCopy, List<ResourceReference> resourcesToDelete) {
 	}
 
 	record Person(String id, Boolean living, Gender gender, List<Name> names, List<Fact> facts,

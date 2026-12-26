@@ -13,6 +13,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
@@ -27,6 +28,8 @@ import org.springframework.web.client.RestClient;
 class FamilySearchHttp {
 
 	static final String FS_JSON = "application/x-fs-v1+json";
+
+	private static final String REASON = "X-Reason";
 
 	private static final Pattern ID = Pattern.compile("[A-Z0-9]{4}-[A-Z0-9]{3,4}");
 
@@ -66,14 +69,9 @@ class FamilySearchHttp {
 	}
 
 	JsonNode get(String token, String path, Map<String, Object> parameters, String accept, String subject) {
-		// Values are substituted as template variables, so they are fully encoded
-		String query = parameters.keySet()
-			.stream()
-			.map((name) -> name + "={" + name + "}")
-			.collect(Collectors.joining("&"));
 		try {
 			return this.restClient.get()
-				.uri(query.isEmpty() ? path : path + "?" + query, parameters)
+				.uri(withQuery(path, parameters), parameters)
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 				.header(HttpHeaders.ACCEPT, accept)
 				.exchange((request, response) -> {
@@ -97,6 +95,53 @@ class FamilySearchHttp {
 	}
 
 	/**
+	 * For documents that have no place for a reason, such as a merge.
+	 */
+	Written post(String token, String path, GedcomxDocument body, String reason, String subject) {
+		return send(this.restClient.post()
+			.uri(path)
+			.header(HttpHeaders.CONTENT_TYPE, FS_JSON)
+			.header(REASON, Transliteration.toAscii(reason))
+			.body(this.jsonMapper.writeValueAsBytes(body)), token, subject);
+	}
+
+	Written upload(String token, String path, Map<String, Object> parameters, MediaType mediaType, byte[] content,
+			String subject) {
+		String filename = "memory." + mediaType.getSubtype();
+		return send(this.restClient.post()
+			.uri(withQuery(path, parameters), parameters)
+			.contentType(mediaType)
+			.header(HttpHeaders.CONTENT_DISPOSITION,
+					ContentDisposition.attachment().filename(filename).build().toString())
+			.body(content), token, subject);
+	}
+
+	/**
+	 * Whether FamilySearch takes a POST at this address, and its explanation if it does
+	 * not.
+	 */
+	Permission permission(String token, String path, String subject) {
+		try {
+			return this.restClient.options()
+				.uri(path)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.header(HttpHeaders.ACCEPT, FS_JSON)
+				.exchange((request, response) -> {
+					HttpHeaders headers = response.getHeaders();
+					check(response.getStatusCode(), headers, subject, false);
+					return new Permission(headers.getAllow().contains(HttpMethod.POST),
+							String.join("; ", headers.getOrEmpty(HttpHeaders.WARNING)));
+				});
+		}
+		catch (ResourceAccessException ex) {
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch is not responding. Try again later.");
+		}
+	}
+
+	record Permission(boolean granted, String warning) {
+	}
+
+	/**
 	 * A deletion has no body, so the reason goes in a header. Headers cannot carry
 	 * Cyrillic, so there it is written in Latin letters.
 	 */
@@ -104,7 +149,20 @@ class FamilySearchHttp {
 		send(this.restClient.method(HttpMethod.DELETE)
 			.uri(path)
 			.contentType(MediaType.parseMediaType(FS_JSON))
-			.header("X-Reason", Transliteration.toAscii(reason)), token, subject);
+			.header(REASON, Transliteration.toAscii(reason)), token, subject);
+	}
+
+	/**
+	 * Values are substituted as template variables, so they are fully encoded.
+	 */
+	private static String withQuery(String path, Map<String, Object> parameters) {
+		if (parameters.isEmpty()) {
+			return path;
+		}
+		return parameters.keySet()
+			.stream()
+			.map((name) -> name + "={" + name + "}")
+			.collect(Collectors.joining("&", path + "?", ""));
 	}
 
 	private Written send(RestClient.RequestHeadersSpec<?> request, String token, String subject) {

@@ -5,6 +5,8 @@ import java.time.Duration;
 
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchEditor;
+import io.github.nixel2007.familysearch.client.FamilySearchMemories;
+import io.github.nixel2007.familysearch.client.FamilySearchMerge;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +29,16 @@ class FamilySearchConfiguration {
 	@Bean
 	FamilySearchEditor familySearchEditor() {
 		return new FamilySearchEditor(restClient());
+	}
+
+	@Bean
+	FamilySearchMerge familySearchMerge() {
+		return new FamilySearchMerge(restClient());
+	}
+
+	@Bean
+	FamilySearchMemories familySearchMemories() {
+		return new FamilySearchMemories(restClient());
 	}
 
 	private static RestClient restClient() {
