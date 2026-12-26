@@ -1,5 +1,6 @@
 package io.github.nixel2007.familysearch.client;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
@@ -62,6 +63,11 @@ interface FamilySearchApi {
 	@GetExchange(url = "/tree/search", accept = ATOM_JSON)
 	GedcomxFeed searchTree(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
 			@RequestParam Map<String, Object> conditions);
+
+	@GetExchange(url = "/tree/persons/{personId}/matches", accept = ATOM_JSON)
+	GedcomxFeed matches(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId,
+			@RequestParam String collection, @RequestParam int count,
+			@RequestParam(required = false) List<String> status);
 
 	// Relationships
 

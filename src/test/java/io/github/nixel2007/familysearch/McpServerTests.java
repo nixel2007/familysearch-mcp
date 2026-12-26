@@ -130,7 +130,7 @@ class McpServerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.tools[*].name",
 					containsInAnyOrder("get_people", "get_person","get_relatives", "get_sources", "get_notes", "get_memories",
-							"search_tree", "search_places", "search_records", "get_record", "create_person",
+							"find_duplicates", "find_record_hints", "search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
 							"save_source", "detach_source", "delete_source", "save_note", "delete_note",

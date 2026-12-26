@@ -33,6 +33,9 @@ import io.github.nixel2007.familysearch.client.GedcomxFeed.ChangeInfo;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Contributor;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Entry;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Link;
+import io.github.nixel2007.familysearch.client.GedcomxFeed.MatchInfo;
+import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
+import io.github.nixel2007.familysearch.client.MatchesView.RecordHint;
 import io.github.nixel2007.familysearch.client.PersonView.FactView;
 import io.github.nixel2007.familysearch.client.PersonView.NameView;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
@@ -243,6 +246,37 @@ final class Gedcomx {
 			return new PersonHit(entry.id(), display.name(), display.gender(), display.birthDate(),
 					display.birthPlace(), display.deathDate(), display.deathPlace(), personUrl(entry.id()));
 		}).toList();
+	}
+
+	static List<Duplicate> duplicates(GedcomxFeed feed) {
+		return feed.entries().stream().map((entry) -> {
+			Display display = entry.document().person(entry.id()).map(Person::displayed).orElse(Display.EMPTY);
+			return new Duplicate(entry.id(), display.name(), display.gender(), display.birthDate(),
+					display.birthPlace(), display.deathDate(), display.deathPlace(), entry.confidence(), entry.score(),
+					matchStatus(entry), personUrl(entry.id()));
+		}).toList();
+	}
+
+	/**
+	 * Hints name a record by its whole address; everything else here takes the bare id.
+	 */
+	static List<RecordHint> recordHints(GedcomxFeed feed) {
+		return feed.entries().stream().map((entry) -> {
+			String id = entry.id().substring(entry.id().lastIndexOf(':') + 1);
+			String name = entry.document()
+				.persons()
+				.stream()
+				.filter((person) -> Boolean.TRUE.equals(person.principal()))
+				.findFirst()
+				.map(Gedcomx::displayName)
+				.orElse(null);
+			return new RecordHint(id, name, entry.title(), entry.confidence(), entry.score(), matchStatus(entry),
+					recordUrl(id));
+		}).toList();
+	}
+
+	private static String matchStatus(Entry entry) {
+		return entry.matchInfo().stream().findFirst().map(MatchInfo::status).map(Gedcomx::shortType).orElse(null);
 	}
 
 	/**

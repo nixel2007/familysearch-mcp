@@ -1,6 +1,7 @@
 package io.github.nixel2007.familysearch.client;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
@@ -23,6 +24,8 @@ public class FamilySearchClient {
 	private static final int MAX_LIMIT = 50;
 
 	private static final int YEAR_SPREAD = 2;
+
+	private static final List<String> ANY_STATUS = List.of("pending", "accepted", "rejected");
 
 	private final FamilySearchHttp http;
 
@@ -85,6 +88,23 @@ public class FamilySearchClient {
 		GedcomxFeed feed = this.http.read("tree search", GedcomxFeed.EMPTY,
 				() -> this.api.searchTree(bearer(token), parameters));
 		return new SearchView.People(feed.results(), Gedcomx.people(feed));
+	}
+
+	public MatchesView.Duplicates duplicates(String token, String personId, boolean includeResolved, Integer limit) {
+		return new MatchesView.Duplicates(personId,
+				Gedcomx.duplicates(matches(token, personId, "tree", includeResolved, limit)));
+	}
+
+	public MatchesView.RecordHints recordHints(String token, String personId, boolean includeResolved, Integer limit) {
+		return new MatchesView.RecordHints(personId,
+				Gedcomx.recordHints(matches(token, personId, "records", includeResolved, limit)));
+	}
+
+	private GedcomxFeed matches(String token, String personId, String collection, boolean includeResolved,
+			Integer limit) {
+		requireId(personId);
+		return this.http.read("matches of " + personId, GedcomxFeed.EMPTY, () -> this.api.matches(bearer(token),
+				personId, collection, limit(limit), includeResolved ? ANY_STATUS : null));
 	}
 
 	public SearchView.Places searchPlaces(String token, String name, Integer limit) {
