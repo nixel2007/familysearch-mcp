@@ -1,5 +1,6 @@
 package io.github.nixel2007.familysearch.tools;
 
+import io.github.nixel2007.familysearch.client.CreationView;
 import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchEditor;
@@ -36,10 +37,12 @@ class EditTools {
 	}
 
 	@McpTool(name = "create_person", title = "Create person",
-			description = "Creates a person in the tree. Look them up with search_tree first to avoid a duplicate. "
+			description = "Creates a person in the tree. If FamilySearch already knows someone like this, nobody "
+					+ "is created and possibleDuplicates lists them: check each, then use the existing person or call "
+					+ "again with differentPerson. Look them up with search_tree first too. "
 					+ "Living people are visible only to whoever created them." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
-	Result createPerson(@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
+	CreationView createPerson(@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
 			@McpToolParam(description = "Birth surname", required = false) String surname,
 			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
 			@McpToolParam(description = "Whether the person is living", required = true) boolean living,
@@ -49,11 +52,13 @@ class EditTools {
 			@McpToolParam(description = "Death. " + DATE, required = false) String deathDate,
 			@McpToolParam(description = "Death. " + FORMAL, required = false) String deathDateFormal,
 			@McpToolParam(description = "Death. " + PLACE, required = false) String deathPlace,
+			@McpToolParam(description = "Set to true only after checking that none of possibleDuplicates is this "
+					+ "person. Default false", required = false) Boolean differentPerson,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.createPerson(this.session.token(),
 				new EditView.NewPerson(given, surname, sex, living, event(birthDate, birthDateFormal, birthPlace),
 						event(deathDate, deathDateFormal, deathPlace)),
-				reason);
+				Boolean.TRUE.equals(differentPerson), reason);
 	}
 
 	@McpTool(name = "delete_person", title = "Delete person",

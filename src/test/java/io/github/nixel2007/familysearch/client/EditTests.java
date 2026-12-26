@@ -8,6 +8,7 @@ import io.github.nixel2007.familysearch.client.EditView.NewPerson;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.EditView.Source;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseActions;
 import org.springframework.test.web.client.ResponseCreator;
@@ -24,6 +26,7 @@ import org.springframework.web.client.RestClient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -45,6 +48,9 @@ class EditTests {
 	 */
 	static final String ENCODED_REASON = "%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0%20"
 			+ "%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80%D0%B0";
+
+	private static final NewPerson DECEASED = new NewPerson("Тест", "Проверкин", "Male", false,
+			new Fact(null, "1900", "+1900", "Тула", null), null);
 
 	private static final String CURRENT = """
 			{"persons": [{"id": "TEST-AAA",
@@ -83,10 +89,73 @@ class EditTests {
 				    "place": {"original": "Тула"}}]}]}
 				""", created("X-Entity-Id", "TEST-AAA"));
 
-		Result result = this.editor.createPerson("token-1", new NewPerson("Тест", "Проверкин", "Male", true,
-				new Fact(null, "1900", "+1900", "Тула", null), null), REASON);
+		CreationView result = this.editor.createPerson("token-1", new NewPerson("Тест", "Проверкин", "Male", true,
+				new Fact(null, "1900", "+1900", "Тула", null), null), false, REASON);
 
 		assertThat(result.id()).isEqualTo("TEST-AAA");
+	}
+
+	@Test
+	void createsNobodyWhenFamilySearchKnowsSomeoneLikeThis() {
+		expectMatchSearch().andExpect(header(HttpHeaders.CONTENT_TYPE, "application/x-gedcomx-v1+json"))
+			.andExpect(header(HttpHeaders.ACCEPT, "application/x-gedcomx-atom+json"))
+			.andExpect(content().json("""
+					{"description": "#main", "sourceDescriptions": [{"id": "main", "about": "#example"}],
+					 "persons": [{"id": "example", "gender": {"type": "http://gedcomx.org/Male"},
+					  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
+					    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+					     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
+					  "facts": [{"type": "http://gedcomx.org/Birth", "date": {"original": "1900", "formal": "+1900"},
+					    "place": {"original": "Тула"}}]}]}
+					""", JsonCompareMode.STRICT))
+			.andRespond(withSuccess("""
+					{"entries": [{"id": "TEST-BBB", "score": 0.9, "confidence": 4, "content": {"gedcomx": {"persons": [
+					  {"id": "TEST-BBB", "display": {"name": "Тест Проверкин", "birthDate": "1900"}}]}}}]}
+					""", MediaType.APPLICATION_JSON));
+
+		CreationView result = this.editor.createPerson("token-1", DECEASED, false, REASON);
+
+		assertThat(result.id()).isNull();
+		assertThat(result.done()).contains("Nobody was created");
+		assertThat(result.possibleDuplicates()).extracting(Duplicate::id, Duplicate::name, Duplicate::confidence)
+			.containsExactly(tuple("TEST-BBB", "Тест Проверкин", 4));
+	}
+
+	@Test
+	void createsPersonWhomFamilySearchDoesNotKnow() {
+		expectMatchSearch().andRespond(withNoContent());
+		expectCreation();
+
+		assertThat(this.editor.createPerson("token-1", DECEASED, false, REASON).id()).isEqualTo("TEST-AAA");
+	}
+
+	@Test
+	void createsPersonWithoutLookingWhenTheyAreKnownToBeDifferent() {
+		expectCreation();
+
+		assertThat(this.editor.createPerson("token-1", DECEASED, true, REASON).id()).isEqualTo("TEST-AAA");
+	}
+
+	@Test
+	void createsNobodyWhenItCannotLookForDuplicates() {
+		expectMatchSearch().andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.createPerson("token-1", DECEASED, false, REASON))
+			.withMessageContaining("Nobody was created")
+			.withMessageContaining("differentPerson")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.THROTTLED));
+	}
+
+	private ResponseActions expectMatchSearch() {
+		return this.familySearch.expect(requestTo(API + "/tree/matches?count=10&confidence=3"))
+			.andExpect(method(HttpMethod.POST));
+	}
+
+	private void expectCreation() {
+		this.familySearch.expect(requestTo(API + "/tree/persons"))
+			.andExpect(method(HttpMethod.POST))
+			.andRespond(created("X-Entity-Id", "TEST-AAA"));
 	}
 
 	@Test

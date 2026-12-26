@@ -34,7 +34,8 @@ class ServerInfoConfiguration {
 			ids, get_people both for up to 100 people at once; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
 			links to the scan. The index can be wrong, so draw conclusions from the scan.
 
-			Editing. The tree is shared and others see every edit. Check search_tree before creating a person and \
+			Editing. The tree is shared and others see every edit. Check search_tree before creating a person (create_person \
+			stops and lists possible duplicates if FamilySearch finds any) and \
 			get_relatives before adding a relationship. To change a fact, name or note, pass its id, otherwise a \
 			second one appears. Only save_fact, save_couple_fact and save_name are safe to repeat after a failed call: \
 			they add nothing if exactly the same is there already. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \

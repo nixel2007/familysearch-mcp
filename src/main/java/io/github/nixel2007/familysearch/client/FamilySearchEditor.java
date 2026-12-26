@@ -29,6 +29,7 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceReference;
+import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -64,6 +65,13 @@ public class FamilySearchEditor {
 			"Probate", "Property", "Religion", "Residence", "Retirement", "Separation", "Stillbirth", "Will");
 
 	private static final Set<String> FAMILYSEARCH_FACTS = Set.of("LifeSketch", "TitleOfNobility");
+
+	private static final int MATCH_COUNT = 10;
+
+	/**
+	 * From 1 to 5. Weaker matches would turn up for nearly every new person.
+	 */
+	private static final int MATCH_CONFIDENCE = 3;
 
 	private final FamilySearchHttp http;
 
@@ -111,7 +119,11 @@ public class FamilySearchEditor {
 		return this.http.write(subject, () -> this.api.changePerson(bearer(token), personId, document));
 	}
 
-	public Result createPerson(String token, NewPerson person, String reason) {
+	/**
+	 * @param differentPerson whether the caller has made sure that nobody in the tree is
+	 * this person
+	 */
+	public CreationView createPerson(String token, NewPerson person, boolean differentPerson, String reason) {
 		Attribution attribution = attribution(reason);
 		requireName(person.given(), person.surname());
 		List<GedcomxDocument.Fact> facts = new ArrayList<>();
@@ -124,9 +136,28 @@ public class FamilySearchEditor {
 		Name name = new Name(GEDCOMX + "BirthName", person.given(), person.surname(), true);
 		Person body = Person.create(person.living(), new Gender(null, sexType(person.sex()), null),
 				GedcomxDocument.Name.of(null, name, null), facts, attribution);
+		// Other people's living relatives are hidden, so there is nobody to compare with
+		if (!person.living() && !differentPerson) {
+			List<Duplicate> known = peopleLike(token, body);
+			if (!known.isEmpty()) {
+				return new CreationView("Nobody was created: the tree already has people like this. If one of them is "
+						+ "this person, use them. If none is, call again with differentPerson.", null, known);
+			}
+		}
 		Written written = this.http.write("creating a person",
 				() -> this.api.createPerson(bearer(token), GedcomxDocument.of(body)));
-		return new Result("Person created", written.id(), null);
+		return new CreationView("Person created", written.id(), List.of());
+	}
+
+	private List<Duplicate> peopleLike(String token, Person person) {
+		try {
+			return Gedcomx.duplicates(this.http.read("search for duplicates", GedcomxFeed.EMPTY,
+					() -> this.api.matches(bearer(token), MATCH_COUNT, MATCH_CONFIDENCE, MatchExample.of(person))));
+		}
+		catch (FamilySearchException ex) {
+			throw new FamilySearchException(ex.reason(), "Nobody was created: the search for duplicates failed. "
+					+ ex.getMessage() + " Try again, or search with search_tree and then set differentPerson.");
+		}
 	}
 
 	public Result deletePerson(String token, String personId, String reason) {

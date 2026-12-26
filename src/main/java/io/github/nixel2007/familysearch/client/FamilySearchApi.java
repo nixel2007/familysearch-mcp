@@ -24,6 +24,8 @@ interface FamilySearchApi {
 
 	String ATOM_JSON = "application/x-gedcomx-atom+json";
 
+	String GEDCOMX_JSON = "application/x-gedcomx-v1+json";
+
 	/**
 	 * Goes into the change history when the document itself has no place for a reason.
 	 */
@@ -63,6 +65,10 @@ interface FamilySearchApi {
 	@GetExchange(url = "/tree/search", accept = ATOM_JSON)
 	GedcomxFeed searchTree(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
 			@RequestParam Map<String, Object> conditions);
+
+	@PostExchange(url = "/tree/matches", contentType = GEDCOMX_JSON, accept = ATOM_JSON)
+	GedcomxFeed matches(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam int count,
+			@RequestParam int confidence, @RequestBody MatchExample example);
 
 	@GetExchange(url = "/tree/persons/{personId}/matches", accept = ATOM_JSON)
 	GedcomxFeed matches(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId,
