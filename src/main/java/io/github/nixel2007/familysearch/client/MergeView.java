@@ -10,10 +10,10 @@ public record MergeView(String survivorId, String duplicateId, boolean allowed, 
 		List<Item> onlyInSurvivor, List<Item> onlyInDuplicate, List<Conflict> conflicts) {
 
 	/**
-	 * A name, fact, relationship, source or note. The content is known for names and
-	 * facts, the rest is only named by its kind.
+	 * A name, fact, sex, relationship, source or note. The content is known for names,
+	 * facts and sex, the rest is only named by its kind.
 	 */
-	public record Item(String id, String kind, String content) {
+	public record Item(String id, String kind, Content content) {
 	}
 
 	/**

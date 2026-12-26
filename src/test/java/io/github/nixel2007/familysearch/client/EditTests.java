@@ -1,5 +1,7 @@
 package io.github.nixel2007.familysearch.client;
 
+import java.util.Map;
+
 import io.github.nixel2007.familysearch.client.EditView.Fact;
 import io.github.nixel2007.familysearch.client.EditView.Name;
 import io.github.nixel2007.familysearch.client.EditView.NewPerson;
@@ -216,7 +218,9 @@ class EditTests {
 				""");
 		delete(description).andRespond(withNoContent());
 
-		assertThat(this.editor.deleteSource("token-1", "SRC1-AAA", REASON).before()).contains("Метрическая книга");
+		assertThat(
+				Answer.of(this.editor.deleteSource("token-1", "SRC1-AAA", REASON)).<String>read("$.before.source.title"))
+			.isEqualTo("Метрическая книга");
 	}
 
 	@Test
@@ -231,7 +235,10 @@ class EditTests {
 		Result result = this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, "1901", "+1901", null, null),
 				REASON);
 
-		assertThat(result.before()).contains("Birth", "1900", "Тула");
+		assertThat(Answer.of(result).<Map<String, Object>>read("$.before")).containsOnlyKeys("fact");
+		assertThat(Answer.of(result).<Map<String, Object>>read("$.before.fact")).containsEntry("type", "Birth")
+			.containsEntry("date", "1900")
+			.containsEntry("place", "Тула");
 	}
 
 	@Test
@@ -259,7 +266,7 @@ class EditTests {
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
 				new Name(null, "Тест Иванович", null, null), REASON);
 
-		assertThat(result.before()).contains("Тест Проверкин");
+		assertThat(Answer.of(result).<String>read("$.before.name.fullText")).isEqualTo("Тест Проверкин");
 	}
 
 	@Test
@@ -277,8 +284,8 @@ class EditTests {
 		readCurrent();
 		delete(PERSON + "/conclusions/f-1").andRespond(withNoContent());
 
-		assertThat(this.editor.deleteConclusion("token-1", "TEST-AAA", "f-1", REASON).before()).contains("Birth",
-				"1900");
+		assertThat(Answer.of(this.editor.deleteConclusion("token-1", "TEST-AAA", "f-1", REASON))
+			.<Map<String, Object>>read("$.before.fact")).containsEntry("type", "Birth").containsEntry("date", "1900");
 	}
 
 	@Test
@@ -376,9 +383,9 @@ class EditTests {
 				""", withNoContent());
 		delete(PERSON + "/source-references/ref-1").andRespond(withNoContent());
 
-		assertThat(this.editor
-			.saveSource("token-1", "SRC1-AAA", new Source("Новое", null, null, null), REASON)
-			.before()).contains("Старое");
+		assertThat(Answer
+			.of(this.editor.saveSource("token-1", "SRC1-AAA", new Source("Новое", null, null, null), REASON))
+			.<String>read("$.before.source.title")).isEqualTo("Старое");
 		this.editor.detachSource("token-1", "TEST-AAA", "ref-1", REASON);
 	}
 
@@ -397,9 +404,10 @@ class EditTests {
 
 		assertThat(this.editor.saveNote("token-1", "TEST-AAA", null, "Тема", "Текст", REASON).id())
 			.isEqualTo("note-1");
-		assertThat(this.editor.saveNote("token-1", "TEST-AAA", "note-1", "Тема", "Текст", REASON).before())
-			.contains("Старый текст");
-		assertThat(this.editor.deleteNote("token-1", "TEST-AAA", "note-1", REASON).before()).contains("Текст");
+		assertThat(Answer.of(this.editor.saveNote("token-1", "TEST-AAA", "note-1", "Тема", "Текст", REASON))
+			.<String>read("$.before.note.text")).isEqualTo("Старый текст");
+		assertThat(Answer.of(this.editor.deleteNote("token-1", "TEST-AAA", "note-1", REASON))
+			.<String>read("$.before.note.text")).isEqualTo("Текст");
 	}
 
 	@Test

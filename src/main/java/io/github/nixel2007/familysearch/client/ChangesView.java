@@ -12,8 +12,8 @@ public record ChangesView(String personId, List<Change> changes, String next) {
 	/**
 	 * One change. {@code before} and {@code after} are known for names, facts and sex.
 	 */
-	public record Change(String id, String title, Instant date, String author, String reason, String before,
-			String after, boolean restorable) {
+	public record Change(String id, String title, Instant date, String author, String reason, Content before,
+			Content after, boolean restorable) {
 	}
 
 }

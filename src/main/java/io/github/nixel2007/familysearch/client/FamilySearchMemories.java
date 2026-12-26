@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Written;
 
@@ -95,10 +94,10 @@ public class FamilySearchMemories {
 		FamilySearchHttp.requireInnerId(memoryId);
 		String bearer = FamilySearchHttp.bearer(token);
 		String subject = "memory " + memoryId;
-		String before = Gedcomx.memories(this.http.read(subject, () -> this.http.api().memory(bearer, memoryId)))
+		Content before = Gedcomx.memories(this.http.read(subject, () -> this.http.api().memory(bearer, memoryId)))
 			.stream()
 			.findFirst()
-			.map(MemoryView::toString)
+			.map(Content::of)
 			.orElse(null);
 		this.http.write(subject,
 				() -> this.http.api().deleteMemory(bearer, FamilySearchHttp.encoded(reason), memoryId));

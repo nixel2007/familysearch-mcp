@@ -63,7 +63,7 @@ public class FamilySearchMerge {
 					List.of());
 		}
 		Analysis analysis = analyse(token, survivorId, duplicateId);
-		Map<String, String> contents = new HashMap<>();
+		Map<String, Content> contents = new HashMap<>();
 		contents.putAll(conclusions(token, survivorId));
 		contents.putAll(conclusions(token, duplicateId));
 		return new MergeView(survivorId, duplicateId, true, null, items(analysis.onlyInSurvivor(), contents),
@@ -197,27 +197,27 @@ public class FamilySearchMerge {
 	}
 
 	/**
-	 * Names, facts and the sex of a person by id, in words.
+	 * Names, facts and the sex of a person by id.
 	 */
-	private Map<String, String> conclusions(String token, String personId) {
-		Map<String, String> conclusions = new HashMap<>();
+	private Map<String, Content> conclusions(String token, String personId) {
+		Map<String, Content> conclusions = new HashMap<>();
 		this.http.read("person " + personId, () -> this.api.person(bearer(token), personId))
 			.person()
 			.ifPresent((person) -> {
 				Stream.<Conclusion>concat(person.names().stream(), person.facts().stream())
-					.forEach((conclusion) -> conclusions.put(conclusion.id(), Gedcomx.describe(conclusion)));
+					.forEach((conclusion) -> conclusions.put(conclusion.id(), Gedcomx.content(conclusion)));
 				if (person.gender() != null) {
-					conclusions.put(person.gender().id(), Gedcomx.shortType(person.gender().type()));
+					conclusions.put(person.gender().id(), Content.ofSex(Gedcomx.shortType(person.gender().type())));
 				}
 			});
 		return conclusions;
 	}
 
-	private static List<Item> items(List<String> resources, Map<String, String> contents) {
+	private static List<Item> items(List<String> resources, Map<String, Content> contents) {
 		return resources.stream().map((resource) -> item(resource, contents)).toList();
 	}
 
-	private static Item item(String resource, Map<String, String> contents) {
+	private static Item item(String resource, Map<String, Content> contents) {
 		String id = id(resource);
 		String[] segments = resource.split("/");
 		return new Item(id, (segments.length > 1) ? segments[segments.length - 2] : null, contents.get(id));
