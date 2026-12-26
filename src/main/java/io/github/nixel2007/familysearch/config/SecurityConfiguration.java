@@ -95,7 +95,8 @@ class SecurityConfiguration {
 	@Bean
 	@Order(5)
 	SecurityFilterChain ownerPages(HttpSecurity http) {
-		return http.authorizeHttpRequests((requests) -> requests.requestMatchers("/actuator/health")
+		return http.authorizeHttpRequests((requests) -> requests
+			.requestMatchers("/actuator/health", "/favicon.ico", "/icon.svg", "/icon-192.png")
 			.permitAll()
 			.anyRequest()
 			.authenticated())

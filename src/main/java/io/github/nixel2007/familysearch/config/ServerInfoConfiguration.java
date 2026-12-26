@@ -1,6 +1,9 @@
 package io.github.nixel2007.familysearch.config;
 
+import java.util.List;
+
 import io.modelcontextprotocol.server.McpServer.StatelessSyncSpecification;
+import io.modelcontextprotocol.spec.McpSchema.Icon;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 
 import org.springframework.ai.mcp.customizer.McpServerCustomizer;
@@ -48,11 +51,18 @@ class ServerInfoConfiguration {
 
 	@Bean
 	McpServerCustomizer<StatelessSyncSpecification> serverInfo(@Value("${spring.ai.mcp.server.name}") String name,
-			@Value("${spring.ai.mcp.server.version:1.0.0}") String version) {
+			@Value("${spring.ai.mcp.server.version:1.0.0}") String version, AppProperties properties) {
+		List<Icon> icons = List.of(
+				Icon.builder(properties.publicUrl() + "/icon.svg").mimeType("image/svg+xml").sizes(List.of("any")).build(),
+				Icon.builder(properties.publicUrl() + "/icon-192.png")
+					.mimeType("image/png")
+					.sizes(List.of("192x192"))
+					.build());
 		return (server) -> server
 			.serverInfo(Implementation.builder(name, version)
 				.title("FamilySearch")
 				.description(DESCRIPTION)
+				.icons(icons)
 				.websiteUrl("https://github.com/nixel2007/familysearch-mcp")
 				.build())
 			.instructions(INSTRUCTIONS);

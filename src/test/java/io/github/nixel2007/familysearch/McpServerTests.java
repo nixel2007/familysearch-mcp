@@ -15,6 +15,8 @@ import io.github.nixel2007.familysearch.client.FamilySearchMemories;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories.Memory;
 import io.github.nixel2007.familysearch.client.PersonView;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +34,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -78,8 +81,16 @@ class McpServerTests {
 		this.mvc.perform(get("/actuator/health")).andExpect(status().isOk());
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "/favicon.ico, image/", "/icon.svg, image/svg+xml", "/icon-192.png, image/png" })
+	void iconIsPublic(String path, String type) throws Exception {
+		this.mvc.perform(get(path))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(type)));
+	}
+
 	@Test
-	void otherActuatorEndpointsAreClosed() throws Exception {
+	void otherActuatorEndpointsAreClosed()throws Exception {
 		this.mvc.perform(get("/actuator/env").accept(MediaType.TEXT_HTML)).andExpect(status().is3xxRedirection());
 	}
 
@@ -121,6 +132,8 @@ class McpServerTests {
 			.andExpect(jsonPath("$.result.serverInfo.name").value("familysearch-mcp"))
 			.andExpect(jsonPath("$.result.serverInfo.title").value("FamilySearch"))
 			.andExpect(jsonPath("$.result.serverInfo.description", containsString("tree")))
+			.andExpect(jsonPath("$.result.serverInfo.icons[*].src",
+					containsInAnyOrder("http://localhost/icon.svg", "http://localhost/icon-192.png")))
 			.andExpect(jsonPath("$.result.instructions", containsString("search_tree")))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
