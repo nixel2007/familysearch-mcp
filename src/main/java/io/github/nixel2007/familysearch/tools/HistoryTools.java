@@ -35,9 +35,11 @@ class HistoryTools {
 	}
 
 	@McpTool(name = "restore_change", title = "Restore change",
-			description = "Brings back a name or fact as it is in the after field of a change. To undo a bad edit or a "
-					+ "deletion, pass the earlier change that holds the right value, not the bad edit itself. Only "
-					+ "changes marked restorable can be restored; a merge cannot, use undo_merge for it." + SHARED)
+			description = "Brings back a deleted name or fact as it is in the after field of a change: pass the earlier "
+					+ "change that holds the right value, not the deletion itself. The name or fact is added as a new "
+					+ "one, so if it still exists and was only edited, do not use this: call save_fact or save_name with "
+					+ "its id and the values from the before field, otherwise both versions stay. Only changes marked "
+					+ "restorable can be restored; a merge cannot, use undo_merge for it." + SHARED)
 	Result restoreChange(@McpToolParam(description = "Change id from get_changes", required = true) String changeId,
 			@McpToolParam(description = "Why it is restored. FamilySearch shows the reason of the restored change "
 					+ "instead", required = true) String reason) {
