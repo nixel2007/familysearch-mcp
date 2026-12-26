@@ -2,6 +2,7 @@ package io.github.nixel2007.familysearch.client;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -33,6 +34,8 @@ class FamilySearchHttp {
 	static final String FS_JSON = "application/x-fs-v1+json";
 
 	private static final String REASON = "X-Reason";
+
+	private static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(5);
 
 	private static final Pattern ID = Pattern.compile("[A-Z0-9]{4}-[A-Z0-9]{3,4}");
 
@@ -225,8 +228,12 @@ class FamilySearchHttp {
 		}
 	}
 
+	static boolean isId(String id) {
+		return id != null && ID.matcher(id).matches();
+	}
+
 	static String requireId(String id) {
-		if (id == null || !ID.matcher(id).matches()) {
+		if (!isId(id)) {
 			throw new FamilySearchException(Reason.NOT_FOUND,
 					"An id must look like KWCB-XXX, as in the address of the page.");
 		}
@@ -253,8 +260,7 @@ class FamilySearchHttp {
 			case 200, 201, 204 -> {
 				// 204 is an empty answer: nothing attached, nothing found, or edit accepted
 			}
-			case 301 -> throw new FamilySearchException(Reason.MERGED,
-					"This person was merged into another one, now " + survivor(headers.getLocation()) + ".");
+			case 301 -> throw new MergedException(survivor(headers.getLocation()));
 			case 401 -> throw new FamilySearchException(Reason.SESSION_EXPIRED,
 					"The FamilySearch session has expired. Open FamilySearch in a browser or submit a new token "
 							+ "on this server's /session page.");
@@ -262,8 +268,7 @@ class FamilySearchHttp {
 					"FamilySearch denied access (403): " + subject + "." + details);
 			case 404 -> throw notFound(subject);
 			case 410 -> throw new FamilySearchException(Reason.DELETED, "Deleted from the tree: " + subject + ".");
-			case 429 -> throw new FamilySearchException(Reason.THROTTLED,
-					"FamilySearch asks to slow down (429). Wait a few minutes.");
+			case 429 -> throw new ThrottledException(retryAfter(headers));
 			default -> {
 				if (writing && status.is4xxClientError()) {
 					throw new FamilySearchException(Reason.REJECTED,
@@ -285,7 +290,13 @@ class FamilySearchHttp {
 
 	private static String survivor(URI location) {
 		Matcher matcher = PERSON_IN_URL.matcher(String.valueOf(location));
-		return matcher.find() ? matcher.group(1) : "a profile that FamilySearch did not name";
+		return matcher.find() ? matcher.group(1) : null;
+	}
+
+	private static Duration retryAfter(HttpHeaders headers) {
+		String seconds = headers.getFirst(HttpHeaders.RETRY_AFTER);
+		return (seconds != null && seconds.matches("\\d{1,6}")) ? Duration.ofSeconds(Math.max(1, Long.parseLong(seconds)))
+				: DEFAULT_RETRY_AFTER;
 	}
 
 }

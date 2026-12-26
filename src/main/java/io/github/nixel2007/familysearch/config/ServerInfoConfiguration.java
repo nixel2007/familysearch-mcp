@@ -30,7 +30,7 @@ class ServerInfoConfiguration {
 			without a surname, so search by the father too.
 
 			Reading. get_person returns names and facts with their ids, get_relatives the family with relationship \
-			ids; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
+			ids, get_people both for up to 100 people at once; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
 			links to the scan. The index can be wrong, so draw conclusions from the scan.
 
 			Editing. The tree is shared and others see every edit. Check search_tree before creating a person and \

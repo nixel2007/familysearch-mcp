@@ -8,6 +8,7 @@ import io.github.nixel2007.familysearch.client.FamilySearchEditor;
 import io.github.nixel2007.familysearch.client.FamilySearchHistory;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
 import io.github.nixel2007.familysearch.client.FamilySearchMerge;
+import io.github.nixel2007.familysearch.client.FamilySearchPeople;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +26,11 @@ class FamilySearchConfiguration {
 	@Bean
 	FamilySearchClient familySearchClient() {
 		return new FamilySearchClient(restClient());
+	}
+
+	@Bean
+	FamilySearchPeople familySearchPeople() {
+		return new FamilySearchPeople(restClient());
 	}
 
 	@Bean
