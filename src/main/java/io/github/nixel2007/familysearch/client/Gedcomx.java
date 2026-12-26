@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -36,6 +38,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 final class Gedcomx {
 
 	private static final String SITE = "https://www.familysearch.org";
+
+	private static final Pattern RESTORE_LINK = Pattern.compile("/changes/([^/?]+)/restore");
 
 	private Gedcomx() {
 	}
@@ -178,16 +182,25 @@ final class Gedcomx {
 			JsonNode info = entry.path("changeInfo").path(0);
 			JsonNode people = entry.path("content").path("gedcomx").path("persons");
 			JsonNode before = info.has("original") ? info.path("original") : info.path("removed");
-			changes.add(new Change(text(entry.path("id")), text(entry.path("title")),
+			String restoreId = restoreId(entry);
+			changes.add(new Change((restoreId != null) ? restoreId : text(entry.path("id")), text(entry.path("title")),
 					Instant.ofEpochMilli(entry.path("updated").asLong(0)),
 					text(entry.path("contributors").path(0).path("name")), text(info.path("reason")),
 					conclusions(byId(people, text(before.path("resourceId")))),
 					conclusions(byId(people, text(info.path("resulting").path("resourceId")))),
-					entry.path("links").has("restore")));
+					restoreId != null));
 		}
 		String next = text(feed.path("links").path("next").path("href"));
 		return new ChangesView(personId, changes, (next != null)
 				? UriComponentsBuilder.fromUriString(next).build().getQueryParams().getFirst("from") : null);
+	}
+
+	/**
+	 * Restoring takes the id from the link, which is not the id of the history entry.
+	 */
+	private static String restoreId(JsonNode entry) {
+		Matcher link = RESTORE_LINK.matcher(entry.path("links").path("restore").path("href").asString(""));
+		return link.find() ? link.group(1) : null;
 	}
 
 	/**

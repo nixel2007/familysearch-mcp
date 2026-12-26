@@ -33,7 +33,7 @@ class HistoryTests {
 			 "entries": [
 			  {"id": "c-1_0_0", "title": "Birth Changed", "updated": 1760366765469,
 			   "contributors": [{"name": "nixel2007"}],
-			   "links": {"restore": {"href": "https://api.familysearch.org/platform/tree/changes/c-1_0_0/restore"}},
+			   "links": {"restore": {"href": "https://api.familysearch.org/platform/tree/changes/r-1/restore?flag=fsh"}},
 			   "changeInfo": [{"reason": "Метрика", "original": {"resourceId": "c-1.original"},
 			     "resulting": {"resourceId": "c-1.resulting"}}],
 			   "content": {"gedcomx": {"persons": [
@@ -70,7 +70,7 @@ class HistoryTests {
 		assertThat(view.next()).isEqualTo("older-1");
 		assertThat(view.changes()).hasSize(2);
 		Change birth = view.changes().getFirst();
-		assertThat(birth.id()).isEqualTo("c-1_0_0");
+		assertThat(birth.id()).as("the id that restoring takes").isEqualTo("r-1");
 		assertThat(birth.title()).isEqualTo("Birth Changed");
 		assertThat(birth.date()).isEqualTo(Instant.ofEpochMilli(1760366765469L));
 		assertThat(birth.author()).isEqualTo("nixel2007");
@@ -79,6 +79,7 @@ class HistoryTests {
 		assertThat(birth.after()).contains("1901");
 		assertThat(birth.restorable()).isTrue();
 		Change source = view.changes().getLast();
+		assertThat(source.id()).isEqualTo("c-2_0_0");
 		assertThat(source.before()).isNull();
 		assertThat(source.after()).isNull();
 		assertThat(source.restorable()).isFalse();
