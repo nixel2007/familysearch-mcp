@@ -2,6 +2,7 @@ package io.github.nixel2007.familysearch.config;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Base64;
 
 import javax.crypto.Mac;
@@ -34,6 +35,14 @@ public record AppProperties(String publicUrl, String ownerName, String ownerPass
 	 */
 	public String uploadKey() {
 		return deriveKey("session-upload");
+	}
+
+	/**
+	 * Compares in constant time, so that response times give no hint about the key.
+	 */
+	public boolean isUploadKey(String candidate) {
+		return candidate != null && MessageDigest.isEqual(candidate.getBytes(StandardCharsets.UTF_8),
+				uploadKey().getBytes(StandardCharsets.UTF_8));
 	}
 
 	/**

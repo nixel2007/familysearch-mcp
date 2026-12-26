@@ -3,7 +3,9 @@ package io.github.nixel2007.familysearch.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -14,7 +16,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import static org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer.mcpAuthorizationServer;
@@ -59,13 +63,17 @@ class SecurityConfiguration {
 	}
 
 	/**
-	 * The controller itself checks the upload key.
+	 * The userscript has no login, only a key that allows nothing but this request.
 	 */
 	@Bean
 	@Order(3)
-	SecurityFilterChain sessionUpload(HttpSecurity http) {
+	SecurityFilterChain sessionUpload(HttpSecurity http, AppProperties properties) {
 		return http.securityMatcher("/api/session")
-			.authorizeHttpRequests((requests) -> requests.anyRequest().permitAll())
+			.authorizeHttpRequests((requests) -> requests.anyRequest()
+				.access((authentication, context) -> new AuthorizationDecision(
+						properties.isUploadKey(context.getRequest().getHeader("X-Upload-Key")))))
+			.exceptionHandling((exceptions) -> exceptions
+				.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 			.csrf(AbstractHttpConfigurer::disable)
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.build();
@@ -77,7 +85,10 @@ class SecurityConfiguration {
 		return http.authorizeHttpRequests((requests) -> requests.requestMatchers("/actuator/health")
 			.permitAll()
 			.anyRequest()
-			.authenticated()).formLogin(withDefaults()).build();
+			.authenticated())
+			.formLogin(withDefaults())
+			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
+			.build();
 	}
 
 	@Bean

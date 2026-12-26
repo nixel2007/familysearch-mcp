@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FamilySearch session</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+    input, textarea, button { font: inherit; width: 100%; box-sizing: border-box; padding: .6rem; }
+    button { margin-top: .6rem; }
+    textarea { height: 16rem; font: 13px/1.4 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+<h1>FamilySearch session</h1>
+<p role="status" th:if="${user}">Saved. The session belongs to <strong th:text="${user}">user</strong>.</p>
+<p role="alert" th:if="${error}">The token was not accepted. <span th:text="${error}">reason</span></p>
+
+<h2>Automatically</h2>
+<p>Install this script in Tampermonkey. It sends the server a fresh token whenever you have FamilySearch open.
+  The script contains a key, so do not share it.</p>
+<textarea readonly aria-label="Userscript" th:text="${userscript}"></textarea>
+
+<h2>By hand</h2>
+<p>The value of the <code>fssessionid</code> cookie from familysearch.org:</p>
+<form method="post" th:action="@{/session}">
+  <input type="password" name="token" autocomplete="off" required aria-label="fssessionid">
+  <button>Check and save</button>
+</form>
+</body>
+</html>
