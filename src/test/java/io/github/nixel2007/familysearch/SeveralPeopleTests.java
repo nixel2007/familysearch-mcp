@@ -1,18 +1,22 @@
 package io.github.nixel2007.familysearch;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.JsonPath;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+import io.github.nixel2007.familysearch.agent.TestAgent;
 import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,16 +27,21 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.client.metadata.ClientIdMetadataDocumentResolver;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -44,7 +53,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -75,12 +83,19 @@ class SeveralPeopleTests {
 
 	private static final String BORIS_TOKEN = "p0-BorisBorisBoris";
 
-	private static final String CALLBACK = "https://claude.ai/api/mcp/auth_callback";
-
-	private static final String VERIFIER = "verifier-verifier-verifier-verifier-verifier-1";
-
 	@Autowired
 	private MockMvc mvc;
+
+	@Autowired
+	private JWKSource<SecurityContext> signingKey;
+
+	@MockitoBean
+	private ClientIdMetadataDocumentResolver documents;
+
+	@BeforeEach
+	void claudePublishesItsDocument() throws Exception {
+		given(this.documents.resolve(any())).willReturn(TestAgent.claudeDocument());
+	}
 
 	@MockitoBean
 	private FamilySearchClient familySearch;
@@ -142,7 +157,7 @@ class SeveralPeopleTests {
 	void personWithoutSessionDoesNotGetSomeoneElses() throws Exception {
 		uploadToken(ANNA, ANNA_TOKEN);
 
-		callGetPerson(accessTokenOf(VERA), "ANNA-222").andExpect(status().isOk())
+		callGetPerson(connectClaude(VERA), "ANNA-222").andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.isError").value(true))
 			.andExpect(jsonPath("$.result.content[0].text", containsString("no FamilySearch session")));
 
@@ -190,10 +205,20 @@ class SeveralPeopleTests {
 
 	@Test
 	void removedPersonLosesAccessAtOnce() throws Exception {
-		callGetPerson(accessTokenOf(STRANGER), "ANNA-111").andExpect(status().isUnauthorized());
+		callGetPerson(tokenIssuedEarlier(STRANGER), "ANNA-111").andExpect(status().isUnauthorized());
 		this.mvc.perform(get("/session").with(user(STRANGER))).andExpect(status().isForbidden());
 
 		then(this.familySearch).shouldHaveNoInteractions();
+		callGetPerson(tokenIssuedEarlier(VERA), "ANNA-111").andExpect(status().isOk());
+	}
+
+	private String tokenIssuedEarlier(String email) {
+		return new NimbusJwtEncoder(this.signingKey).encode(JwtEncoderParameters.from(JwtClaimsSet.builder()
+			.issuer("http://localhost")
+			.subject(email)
+			.audience(List.of("http://localhost/mcp"))
+			.expiresAt(Instant.now().plusSeconds(600))
+			.build())).getTokenValue();
 	}
 
 	private String startSignIn(String page, MockHttpSession session) throws Exception {
@@ -222,51 +247,20 @@ class SeveralPeopleTests {
 	}
 
 	/**
-	 * The whole way: Google, the code, the token, and one refresh, which reads the stored
-	 * authorization back.
+	 * The whole way: Google, the confirmation, the token, and one refresh, which reads the
+	 * stored authorization back.
 	 */
 	private String connectClaude(String email) throws Exception {
 		MockHttpSession session = new MockHttpSession();
-		String back = signIn(authorizeUri(), session, email, true);
-		return tokens(this.mvc.perform(get(java.net.URI.create(back)).session(session))
-			.andExpect(status().is3xxRedirection())
-			.andReturn()
-			.getResponse()
-			.getRedirectedUrl());
-	}
-
-	private String accessTokenOf(String email) throws Exception {
-		return tokens(this.mvc.perform(get(authorizeUri()).with(user(email)))
-			.andExpect(status().is3xxRedirection())
-			.andReturn()
-			.getResponse()
-			.getRedirectedUrl());
-	}
-
-	private String tokens(String callback) throws Exception {
-		assertThat(callback).startsWith(CALLBACK);
-		String code = UriComponentsBuilder.fromUriString(callback).build().getQueryParams().getFirst("code");
-		String first = this.mvc
-			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
-				.param("grant_type", "authorization_code")
-				.param("code", code)
-				.param("redirect_uri", CALLBACK)
-				.param("code_verifier", VERIFIER)
-				.param("resource", "http://localhost/mcp"))
-			.andExpect(status().isOk())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		String second = this.mvc
-			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
-				.param("grant_type", "refresh_token")
-				.param("refresh_token", JsonPath.<String>read(first, "$.refresh_token"))
-				.param("resource", "http://localhost/mcp"))
-			.andExpect(status().isOk())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return JsonPath.read(second, "$.access_token");
+		RequestPostProcessor person = (request) -> {
+			request.setSession(session);
+			return request;
+		};
+		TestAgent claude = TestAgent.claude(this.mvc);
+		String back = signIn(claude.authorizeUri().toUriString(), session, email, true);
+		String page = TestAgent.confirmationPage(this.mvc.perform(get(URI.create(back)).with(person)));
+		String tokens = claude.exchange(claude.allow(page, person));
+		return JsonPath.read(claude.refreshed(tokens), "$.access_token");
 	}
 
 	private void uploadToken(String email, String token) throws Exception {
@@ -298,19 +292,6 @@ class SeveralPeopleTests {
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
 			.content("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", "
 					+ "\"params\": {\"name\": \"%s\", \"arguments\": %s}}".formatted(tool, arguments)));
-	}
-
-	private static String authorizeUri() throws Exception {
-		byte[] digest = MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII));
-		return UriComponentsBuilder.fromPath("/oauth2/authorize")
-			.queryParam("response_type", "code")
-			.queryParam("client_id", "claude")
-			.queryParam("state", "state-1")
-			.queryParam("redirect_uri", CALLBACK)
-			.queryParam("code_challenge", Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
-			.queryParam("code_challenge_method", "S256")
-			.queryParam("resource", "http://localhost/mcp")
-			.toUriString();
 	}
 
 }

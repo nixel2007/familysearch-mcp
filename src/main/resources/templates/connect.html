@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect an agent</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    dt { color: #555; }
+    dd { margin: 0 0 .6rem; font-weight: 600; overflow-wrap: anywhere; }
+    [role=alert] { border-left: 4px solid #b45309; padding-left: .8rem; }
+    form { display: flex; gap: .8rem; margin-top: 1.5rem; }
+    button { font: inherit; flex: 1; padding: .7rem; }
+  </style>
+</head>
+<body th:object="${question}">
+<h1><span th:text="*{name}">Agent</span> wants to connect to this MCP server</h1>
+<dl>
+  <dt>Published by</dt>
+  <dd th:text="*{publisher}">agent.example</dd>
+  <dt>The answer goes to</dt>
+  <dd th:text="*{destination}">agent.example</dd>
+  <dt>You are signed in as</dt>
+  <dd th:text="${email}">email</dd>
+</dl>
+<p>It will be able to use all tools of this server as you: search and read FamilySearch, and edit the shared tree.</p>
+<p>Allow this only if you have just started the connection yourself. If someone sent you this link, cancel.</p>
+<p role="alert" th:if="*{onThisComputer}">The answer goes to a program on this computer. The server cannot check which
+  program it is.</p>
+<form method="post" action="/oauth2/authorize">
+  <input type="hidden" name="client_id" th:value="*{clientId}">
+  <input type="hidden" name="state" th:value="*{state}">
+  <button>Cancel</button>
+  <button name="scope" th:value="*{scope}">Allow</button>
+</form>
+</body>
+</html>

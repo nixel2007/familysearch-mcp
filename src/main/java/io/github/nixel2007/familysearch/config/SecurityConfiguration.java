@@ -1,7 +1,13 @@
 package io.github.nixel2007.familysearch.config;
 
+import java.util.function.Consumer;
+
+import io.github.nixel2007.familysearch.agent.AgentRefreshTokens;
+import io.github.nixel2007.familysearch.agent.AgentRequestConverter;
+import io.github.nixel2007.familysearch.agent.Agents;
 import io.github.nixel2007.familysearch.session.UploadKeys;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springaicommunity.mcp.security.authorizationserver.config.LocalhostWildcardPortValidator;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +27,8 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -31,6 +39,12 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadata;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -42,14 +56,17 @@ import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import static org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer.mcpAuthorizationServer;
 import static org.springaicommunity.mcp.security.server.config.McpServerOAuth2Configurer.mcpServerOAuth2;
+import static org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator.DEFAULT_SCOPE_VALIDATOR;
 
 /**
  * The authorization server and the MCP server it protects live in one application. People
- * sign in with Google, and only those on the list get in. The OAuth client is predefined
- * and dynamic registration is off.
+ * sign in with Google, and only those on the list get in. Any agent may ask to connect,
+ * and the signed-in person decides.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
+
+	private static final String CONNECT = "/connect";
 
 	private static final String SIGN_IN = "/oauth2/authorization";
 
@@ -57,16 +74,54 @@ class SecurityConfiguration {
 
 	@Bean
 	@Order(1)
-	SecurityFilterChain authorizationServer(HttpSecurity http) {
+	SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository agents,
+			OAuth2AuthorizationService authorizations) {
+		// Not a bean, or Spring would use it for all tokens and all sign-ins
+		AgentRefreshTokens refreshTokens = new AgentRefreshTokens(agents, authorizations);
+		// An agent on the computer listens on a different port every time
+		Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> requestValidator = new LocalhostWildcardPortValidator()
+			.andThen(DEFAULT_SCOPE_VALIDATOR);
 		return http.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
 			.with(mcpAuthorizationServer(), (mcp) -> {
 				mcp.dynamicClientRegistration(false);
-				mcp.authorizationServer((server) -> http.securityMatcher(server.getEndpointsMatcher()));
+				mcp.authorizationCodeRequestValidator(requestValidator);
+				mcp.authorizationServer((server) -> {
+					http.securityMatcher(server.getEndpointsMatcher());
+					// The library issues refresh tokens only to clients with a secret
+					server.tokenGenerator(new DelegatingOAuth2TokenGenerator(
+							http.getSharedObject(OAuth2TokenGenerator.class), refreshTokens));
+					server.clientAuthentication((clients) -> clients.authenticationConverter(refreshTokens)
+						.authenticationProvider(refreshTokens));
+					server.authorizationEndpoint((endpoint) -> endpoint.consentPage(CONNECT)
+						.authorizationRequestConverter(new AgentRequestConverter())
+						// Spring checks a request twice, and the library sets only the second check
+						.authorizationCodeRequestAuthenticationValidator(requestValidator));
+					server.authorizationServerMetadataEndpoint((endpoint) -> endpoint
+						.authorizationServerMetadataCustomizer(SecurityConfiguration::describeForAgents));
+				});
 			})
 			.exceptionHandling((exceptions) -> exceptions.defaultAuthenticationEntryPointFor(
 					new LoginUrlAuthenticationEntryPoint(GOOGLE_SIGN_IN),
 					new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
 			.build();
+	}
+
+	/**
+	 * Agents choose how to introduce themselves by these fields. Spring lists methods that
+	 * no client can use here and leaves out the only one that works.
+	 */
+	private static void describeForAgents(OAuth2AuthorizationServerMetadata.Builder metadata) {
+		metadata.claim("client_id_metadata_document_supported", true)
+			.scope(Agents.SCOPE)
+			.tokenEndpointAuthenticationMethods((methods) -> {
+				methods.clear();
+				methods.add(ClientAuthenticationMethod.NONE.getValue());
+			})
+			.grantTypes((types) -> {
+				types.clear();
+				types.add(AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
+				types.add(AuthorizationGrantType.REFRESH_TOKEN.getValue());
+			});
 	}
 
 	@Bean
@@ -76,7 +131,10 @@ class SecurityConfiguration {
 			.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
 			.with(mcpServerOAuth2(), (mcp) -> {
 				mcp.authorizationServer(properties.publicUrl());
-				mcp.resourceName("FamilySearch");
+				mcp.protectedResourceMetadataCustomizer(
+						(metadata) -> metadata.authorizationServer(properties.publicUrl())
+							.resourceName("FamilySearch")
+							.scope(Agents.SCOPE));
 				mcp.jwtDecoder(onlyAllowed(jwtDecoder, properties));
 				mcp.validateAudienceClaim(true);
 			})

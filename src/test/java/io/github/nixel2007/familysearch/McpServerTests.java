@@ -1,13 +1,11 @@
 package io.github.nixel2007.familysearch;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.Base64;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.jayway.jsonpath.JsonPath;
+import io.github.nixel2007.familysearch.agent.TestAgent;
 import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
@@ -23,10 +21,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.client.metadata.ClientIdMetadataDocumentResolver;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.util.HtmlUtils;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -43,7 +41,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -61,11 +58,7 @@ class McpServerTests {
 
 	private static final String TOKEN = "p0-AbCdEfGhIjKlMnOp";
 
-	private static final String CALLBACK = "https://claude.ai/api/mcp/auth_callback";
-
 	private static final Pattern CYRILLIC = Pattern.compile(".*\\p{IsCyrillic}.*", Pattern.DOTALL);
-
-	private static final String VERIFIER = "verifier-verifier-verifier-verifier-verifier-1";
 
 	@Autowired
 	private MockMvc mvc;
@@ -75,6 +68,9 @@ class McpServerTests {
 
 	@MockitoBean
 	private FamilySearchMemories memories;
+
+	@MockitoBean
+	private ClientIdMetadataDocumentResolver documents;
 
 	@Test
 	void healthIsPublic() throws Exception {
@@ -111,18 +107,12 @@ class McpServerTests {
 	}
 
 	@Test
-	void codeIsNeverSentToForeignRedirect() throws Exception {
-		this.mvc.perform(get(authorizeUri("https://evil.example/callback")).with(user("owner@gmail.com")))
-			.andExpect(status().isBadRequest());
-	}
-
-	@Test
 	void ownerAuthorizesClaudeAndReadsPerson() throws Exception {
 		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
 		given(this.familySearch.person(TOKEN, "KWCB-XXX")).willReturn(
 				new PersonView("KWCB-XXX", "Иван Петров", "Male", false, "1865-1920", List.of(), List.of(), "url"));
 		uploadToken();
-		String accessToken = refresh(JsonPath.read(authorize(), "$.refresh_token"));
+		String accessToken = accessToken();
 
 		this.mvc
 			.perform(rpc("initialize", "{\"protocolVersion\": \"2025-11-25\", \"capabilities\": {}, "
@@ -166,7 +156,7 @@ class McpServerTests {
 	void fileGoesThroughSingleUseLink() throws Exception {
 		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
 		uploadToken();
-		String accessToken = JsonPath.read(authorize(), "$.access_token");
+		String accessToken = accessToken();
 		Memory memory = new Memory("KWCB-XXX", "Скан", null, "Document");
 		byte[] scan = { 1, 2, 3 };
 		given(this.memories.upload(any(), any(), any(), any()))
@@ -284,52 +274,9 @@ class McpServerTests {
 			.andExpect(jsonPath("$.user").value("nixel2007"));
 	}
 
-	private String authorize() throws Exception {
-		String location = this.mvc.perform(get(authorizeUri(CALLBACK)).with(user("owner@gmail.com")))
-			.andExpect(status().is3xxRedirection())
-			.andReturn()
-			.getResponse()
-			.getRedirectedUrl();
-		assertThat(location).startsWith(CALLBACK);
-		String code = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("code");
-		return this.mvc
-			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
-				.param("grant_type", "authorization_code")
-				.param("code", code)
-				.param("redirect_uri", CALLBACK)
-				.param("code_verifier", VERIFIER)
-				.param("resource", "http://localhost/mcp"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.refresh_token").exists())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-	}
-
-	private String refresh(String refreshToken) throws Exception {
-		String tokens = this.mvc
-			.perform(post("/oauth2/token").with(httpBasic("claude", "test-client-secret-1234567890"))
-				.param("grant_type", "refresh_token")
-				.param("refresh_token", refreshToken)
-				.param("resource", "http://localhost/mcp"))
-			.andExpect(status().isOk())
-			.andReturn()
-			.getResponse()
-			.getContentAsString();
-		return JsonPath.read(tokens, "$.access_token");
-	}
-
-	private static String authorizeUri(String redirectUri) throws Exception {
-		byte[] digest = MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII));
-		return UriComponentsBuilder.fromPath("/oauth2/authorize")
-			.queryParam("response_type", "code")
-			.queryParam("client_id", "claude")
-			.queryParam("state", "state-1")
-			.queryParam("redirect_uri", redirectUri)
-			.queryParam("code_challenge", Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
-			.queryParam("code_challenge_method", "S256")
-			.queryParam("resource", "http://localhost/mcp")
-			.toUriString();
+	private String accessToken() throws Exception {
+		given(this.documents.resolve(any())).willReturn(TestAgent.claudeDocument());
+		return TestAgent.claude(this.mvc).connect(user("owner@gmail.com"));
 	}
 
 	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder rpc(String method,
