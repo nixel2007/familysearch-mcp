@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS secret (
     PRIMARY KEY (name)
 );
 
+-- The token from the time when the server had one owner. Tokens now belong to a person.
+DELETE FROM secret WHERE name = 'familysearch-token';
+
 -- Schema from spring-security-oauth2-authorization-server 7.2.1
 CREATE TABLE IF NOT EXISTS oauth2_authorization (
     id varchar(100) NOT NULL,

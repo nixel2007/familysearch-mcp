@@ -5,7 +5,7 @@ import java.io.InputStream;
 
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
-import io.github.nixel2007.familysearch.session.FamilySearchSession;
+import io.github.nixel2007.familysearch.session.FamilySearchSessions;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,19 +24,19 @@ class MemoryUploadController {
 
 	private final FamilySearchMemories memories;
 
-	private final FamilySearchSession session;
+	private final FamilySearchSessions sessions;
 
-	MemoryUploadController(UploadLinks links, FamilySearchMemories memories, FamilySearchSession session) {
+	MemoryUploadController(UploadLinks links, FamilySearchMemories memories, FamilySearchSessions sessions) {
 		this.links = links;
 		this.memories = memories;
-		this.session = session;
+		this.sessions = sessions;
 	}
 
 	@PostMapping("/api/memories/{key}")
 	Result upload(@PathVariable String key,
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) MediaType mediaType, InputStream body) {
 		return this.links.use(key,
-				(memory) -> this.memories.upload(this.session.token(), memory, mediaType, read(body)));
+				(email, memory) -> this.memories.upload(this.sessions.token(email), memory, mediaType, read(body)));
 	}
 
 	/**

@@ -1,5 +1,7 @@
 package io.github.nixel2007.familysearch.session;
 
+import java.security.Principal;
+
 import io.github.nixel2007.familysearch.client.FamilySearchException;
 
 import org.springframework.stereotype.Controller;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The owner's page: hands out the userscript and accepts a token by hand.
+ * A person's own page: hands out their userscript and accepts a token by hand.
  */
 @Controller
 @RequestMapping("/session")
@@ -19,18 +21,23 @@ class SessionPageController {
 
 	private static final String VIEW = "session";
 
-	private final FamilySearchSession session;
+	private final FamilySearchSessions sessions;
 
 	private final Userscript userscript;
 
-	SessionPageController(FamilySearchSession session, Userscript userscript) {
-		this.session = session;
+	SessionPageController(FamilySearchSessions sessions, Userscript userscript) {
+		this.sessions = sessions;
 		this.userscript = userscript;
 	}
 
+	@ModelAttribute("email")
+	String email(Principal person) {
+		return person.getName();
+	}
+
 	@ModelAttribute("userscript")
-	String userscript() {
-		return this.userscript.render();
+	String userscript(Principal person) {
+		return this.userscript.render(person.getName());
 	}
 
 	@GetMapping
@@ -39,9 +46,9 @@ class SessionPageController {
 	}
 
 	@PostMapping
-	String submit(@RequestParam String token, Model model) {
+	String submit(@RequestParam String token, Principal person, Model model) {
 		try {
-			model.addAttribute("user", this.session.replace(token));
+			model.addAttribute("user", this.sessions.replace(person.getName(), token));
 		}
 		catch (IllegalArgumentException | FamilySearchException ex) {
 			model.addAttribute("error", ex.getMessage());

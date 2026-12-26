@@ -7,7 +7,7 @@ import java.time.InstantSource;
 import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 import io.github.nixel2007.familysearch.client.FamilySearchMemories.Memory;
 
@@ -38,7 +38,7 @@ public class UploadLinks {
 		this.clock = clock;
 	}
 
-	private record Pending(Memory memory, Instant expiresAt) {
+	private record Pending(String email, Memory memory, Instant expiresAt) {
 	}
 
 	private void dropExpired() {
@@ -46,26 +46,29 @@ public class UploadLinks {
 		this.pending.values().removeIf((link) -> now.isAfter(link.expiresAt()));
 	}
 
-	public String create(Memory memory) {
+	/**
+	 * @param email whose FamilySearch account the file goes to
+	 */
+	public String create(String email, Memory memory) {
 		dropExpired();
 		byte[] key = new byte[32];
 		this.random.nextBytes(key);
 		String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(key);
-		this.pending.put(encoded, new Pending(memory, this.clock.instant().plus(LIFETIME)));
+		this.pending.put(encoded, new Pending(email, memory, this.clock.instant().plus(LIFETIME)));
 		return encoded;
 	}
 
 	/**
 	 * The key is spent only if the upload succeeds, and never serves two uploads at once.
 	 */
-	<T> T use(String key, Function<Memory, T> upload) {
+	<T> T use(String key, BiFunction<String, Memory, T> upload) {
 		dropExpired();
 		Pending found = this.pending.remove(key);
 		if (found == null) {
 			throw new UnknownUploadLinkException();
 		}
 		try {
-			return upload.apply(found.memory());
+			return upload.apply(found.email(), found.memory());
 		}
 		catch (RuntimeException ex) {
 			this.pending.put(key, found);

@@ -48,7 +48,7 @@ class MemoryTools {
 					required = false) String type) {
 		Memory memory = new Memory(personId, title, description, type);
 		this.memories.validate(memory);
-		String url = this.properties.publicUrl() + "/api/memories/" + this.links.create(memory);
+		String url = this.properties.publicUrl() + "/api/memories/" + this.links.create(this.session.email(), memory);
 		return new UploadLink(url,
 				"curl --fail-with-body -H 'Content-Type: image/jpeg' --data-binary @scan.jpg '" + url + "'",
 				UploadLinks.LIFETIME.toMinutes());
