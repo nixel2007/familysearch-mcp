@@ -125,3 +125,7 @@ Java 25, Spring Boot 4, Spring AI, Spring Authorization Server with [mcp-securit
 ```
 
 Tests never call FamilySearch or Google.
+
+## License
+
+[MIT](LICENSE)
