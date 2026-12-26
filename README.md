@@ -30,7 +30,7 @@ There are three separate steps, and each gives access to something different.
 2. **An agent to the server: OAuth 2.1.** The agent needs only the server address. It identifies itself with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), and you confirm every new connection on the `/connect` page. Agents that do not support such documents cannot connect.
 3. **The server to FamilySearch: your website session.** The server has no FamilySearch API key. Instead, a [Tampermonkey](https://www.tampermonkey.net) script on your computer sends it the session cookie of familysearch.org. The server keeps the session alive while FamilySearch allows it. When it expires, open FamilySearch in the browser and the script sends a new one.
 
-Each person works only in their own FamilySearch account. Sessions and connections are stored in an encrypted H2 file.
+Each person works only in their own FamilySearch account. Sessions and connections are stored in an encrypted H2 file. The [privacy policy](PRIVACY.md) lists everything the server keeps.
 
 Before you use the server, check that this way of access suits you under the FamilySearch terms of use.
 
