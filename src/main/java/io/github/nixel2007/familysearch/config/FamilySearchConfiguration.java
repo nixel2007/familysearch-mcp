@@ -4,6 +4,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import io.github.nixel2007.familysearch.client.FamilySearchEditor;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,15 @@ class FamilySearchConfiguration {
 
 	@Bean
 	FamilySearchClient familySearchClient() {
+		return new FamilySearchClient(restClient());
+	}
+
+	@Bean
+	FamilySearchEditor familySearchEditor() {
+		return new FamilySearchEditor(restClient());
+	}
+
+	private static RestClient restClient() {
 		// Редиректы не проходим: 301 означает, что человека объединили с другим.
 		HttpClient httpClient = HttpClient.newBuilder()
 			.followRedirects(HttpClient.Redirect.NEVER)
@@ -27,11 +37,11 @@ class FamilySearchConfiguration {
 			.build();
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
 		requestFactory.setReadTimeout(Duration.ofSeconds(30));
-		return new FamilySearchClient(RestClient.builder()
+		return RestClient.builder()
 			.baseUrl("https://api.familysearch.org")
 			.requestFactory(requestFactory)
 			.defaultHeader(HttpHeaders.USER_AGENT, "familysearch-mcp (+https://github.com/nixel2007/familysearch-mcp)")
-			.build());
+			.build();
 	}
 
 }

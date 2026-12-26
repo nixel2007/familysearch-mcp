@@ -1,31 +1,19 @@
 package io.github.nixel2007.familysearch.client;
 
-import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /**
- * API FamilySearch. Почти всё берётся из документированного {@code /platform}, и только
- * поиск записей живёт на сайте. Токен передаётся в каждый вызов и в сообщения об ошибках
- * не попадает.
+ * Чтение и поиск в FamilySearch. Почти всё берётся из документированного
+ * {@code /platform}, и только поиск записей живёт на сайте.
  */
 public class FamilySearchClient {
-
-	private static final String FS_JSON = "application/x-fs-v1+json";
 
 	private static final String ATOM_JSON = "application/x-gedcomx-atom+json";
 
@@ -35,22 +23,16 @@ public class FamilySearchClient {
 
 	private static final int MAX_LIMIT = 50;
 
-	private static final int BIRTH_SPREAD = 2;
+	private static final int YEAR_SPREAD = 2;
 
-	private static final Pattern ID = Pattern.compile("[A-Z0-9]{4}-[A-Z0-9]{3,4}");
-
-	private static final Pattern PERSON_IN_URL = Pattern.compile("/persons/([A-Z0-9]{4}-[A-Z0-9]{3,4})(?![A-Z0-9])");
-
-	private final RestClient restClient;
-
-	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final FamilySearchHttp http;
 
 	public FamilySearchClient(RestClient restClient) {
-		this.restClient = restClient;
+		this.http = new FamilySearchHttp(restClient);
 	}
 
 	public String currentUser(String token) {
-		JsonNode user = get(token, "/platform/users/current", "текущий пользователь").path("users").path(0);
+		JsonNode user = this.http.get(token, "/platform/users/current", "текущий пользователь").path("users").path(0);
 		if (user.isMissingNode()) {
 			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch не назвал владельца сессии.");
 		}
@@ -59,30 +41,31 @@ public class FamilySearchClient {
 
 	public PersonView person(String token, String personId) {
 		String subject = "человек " + personId;
-		JsonNode person = get(token, personPath(personId, ""), subject).path("persons").path(0);
+		JsonNode person = this.http.get(token, personPath(personId, ""), subject).path("persons").path(0);
 		if (person.isMissingNode()) {
-			throw notFound(subject);
+			throw FamilySearchHttp.notFound(subject);
 		}
 		return Gedcomx.person(personId, person);
 	}
 
 	public RelativesView relatives(String token, String personId) {
-		return Gedcomx.relatives(personId, get(token, personPath(personId, "/families"), "семья " + personId));
+		return Gedcomx.relatives(personId,
+				this.http.get(token, personPath(personId, "/families"), "семья " + personId));
 	}
 
 	public AttachmentsView.Sources sources(String token, String personId) {
 		return new AttachmentsView.Sources(personId,
-				Gedcomx.sources(get(token, personPath(personId, "/sources"), "источники " + personId)));
+				Gedcomx.sources(this.http.get(token, personPath(personId, "/sources"), "источники " + personId)));
 	}
 
 	public AttachmentsView.Notes notes(String token, String personId) {
 		return new AttachmentsView.Notes(personId,
-				Gedcomx.notes(get(token, personPath(personId, "/notes"), "заметки " + personId)));
+				Gedcomx.notes(this.http.get(token, personPath(personId, "/notes"), "заметки " + personId)));
 	}
 
 	public AttachmentsView.Memories memories(String token, String personId) {
-		return new AttachmentsView.Memories(personId,
-				Gedcomx.memories(get(token, personPath(personId, "/memories"), "воспоминания " + personId)));
+		return new AttachmentsView.Memories(personId, Gedcomx
+			.memories(this.http.get(token, personPath(personId, "/memories"), "воспоминания " + personId)));
 	}
 
 	public SearchView.People searchTree(String token, SearchView.Query query) {
@@ -91,7 +74,7 @@ public class FamilySearchClient {
 		put(parameters, "q.deathLikeDate", query.deathYear());
 		requireConditions(parameters);
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = get(token, "/platform/tree/search", parameters, ATOM_JSON, "поиск по дереву");
+		JsonNode feed = this.http.get(token, "/platform/tree/search", parameters, ATOM_JSON, "поиск по дереву");
 		return new SearchView.People(feed.path("results").asLong(0), Gedcomx.people(feed));
 	}
 
@@ -103,32 +86,35 @@ public class FamilySearchClient {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("q", "name:\"" + plainName + "\"");
 		parameters.put("count", limit(limit));
-		return new SearchView.Places(
-				Gedcomx.places(get(token, "/platform/places/search", parameters, ATOM_JSON, "поиск мест")));
+		return new SearchView.Places(Gedcomx
+			.places(this.http.get(token, "/platform/places/search", parameters, ATOM_JSON, "поиск мест")));
 	}
 
 	public SearchView.Records searchRecords(String token, SearchView.Query query) {
 		Map<String, Object> parameters = commonParameters(query);
 		if (query.birthYear() != null) {
-			parameters.put("q.birthLikeDate.from", query.birthYear() - BIRTH_SPREAD);
-			parameters.put("q.birthLikeDate.to", query.birthYear() + BIRTH_SPREAD);
+			parameters.put("q.birthLikeDate.from", query.birthYear() - YEAR_SPREAD);
+			parameters.put("q.birthLikeDate.to", query.birthYear() + YEAR_SPREAD);
 		}
 		if (query.deathYear() != null) {
-			parameters.put("q.deathLikeDate.from", query.deathYear() - BIRTH_SPREAD);
-			parameters.put("q.deathLikeDate.to", query.deathYear() + BIRTH_SPREAD);
+			parameters.put("q.deathLikeDate.from", query.deathYear() - YEAR_SPREAD);
+			parameters.put("q.deathLikeDate.to", query.deathYear() + YEAR_SPREAD);
 		}
 		requireConditions(parameters);
 		put(parameters, "f.collectionId", query.collectionId());
+		// Без этого совпадения одного места хватает, и наверх попадают посторонние
+		parameters.put("m.queryRequireDefault", "on");
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = get(token, RECORD_SEARCH, parameters, "application/json", "поиск записей");
+		JsonNode feed = this.http.get(token, RECORD_SEARCH, parameters, "application/json", "поиск записей");
 		return new SearchView.Records(feed.path("results").asLong(0), Gedcomx.records(feed));
 	}
 
 	public SearchView.RecordView record(String token, String recordId) {
 		String subject = "запись " + recordId;
-		JsonNode document = get(token, "/platform/records/personas/" + requireId(recordId), subject);
+		JsonNode document = this.http.get(token,
+				"/platform/records/personas/" + FamilySearchHttp.requireId(recordId), subject);
 		if (document.path("persons").isEmpty()) {
-			throw notFound(subject);
+			throw FamilySearchHttp.notFound(subject);
 		}
 		return Gedcomx.record(recordId, document);
 	}
@@ -177,73 +163,7 @@ public class FamilySearchClient {
 	}
 
 	private static String personPath(String personId, String suffix) {
-		return "/platform/tree/persons/" + requireId(personId) + suffix;
-	}
-
-	private static String requireId(String id) {
-		if (id == null || !ID.matcher(id).matches()) {
-			throw new FamilySearchException(Reason.NOT_FOUND,
-					"Идентификатор должен быть вида KWCB-XXX, как в адресе страницы.");
-		}
-		return id;
-	}
-
-	private JsonNode get(String token, String path, String subject) {
-		return get(token, path, Map.of(), FS_JSON, subject);
-	}
-
-	private JsonNode get(String token, String path, Map<String, Object> parameters, String accept, String subject) {
-		// Значения подставляются как переменные шаблона, поэтому кодируются целиком
-		String query = parameters.keySet()
-			.stream()
-			.map((name) -> name + "={" + name + "}")
-			.collect(Collectors.joining("&"));
-		try {
-			return this.restClient.get()
-				.uri(query.isEmpty() ? path : path + "?" + query, parameters)
-				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-				.header(HttpHeaders.ACCEPT, accept)
-				.exchange((request, response) -> {
-					check(response.getStatusCode(), response.getHeaders(), subject);
-					return this.jsonMapper.readTree(response.getBody().readAllBytes());
-				});
-		}
-		catch (ResourceAccessException ex) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch не отвечает. Попробуйте позже.");
-		}
-		catch (JacksonException ex) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch вернул не JSON: " + subject + ".");
-		}
-	}
-
-	private static void check(HttpStatusCode status, HttpHeaders headers, String subject) {
-		switch (status.value()) {
-			case 200, 204 -> {
-				// 204 — пустой ответ: ничего не прикреплено или не найдено
-			}
-			case 301 -> throw new FamilySearchException(Reason.MERGED,
-					"Этого человека объединили с другим, теперь это " + survivor(headers.getLocation()) + ".");
-			case 400, 404 -> throw notFound(subject);
-			case 401 -> throw new FamilySearchException(Reason.SESSION_EXPIRED,
-					"Сессия FamilySearch истекла. Откройте FamilySearch в браузере или передайте новый токен "
-							+ "на странице /session этого сервера.");
-			case 403 -> throw new FamilySearchException(Reason.FORBIDDEN,
-					"FamilySearch отказал в доступе (403): " + subject + ".");
-			case 410 -> throw new FamilySearchException(Reason.DELETED, "Удалено из дерева: " + subject + ".");
-			case 429 -> throw new FamilySearchException(Reason.THROTTLED,
-					"FamilySearch просит снизить частоту запросов (429). Подождите несколько минут.");
-			default -> throw new FamilySearchException(Reason.UPSTREAM,
-					"FamilySearch ответил HTTP " + status.value() + ": " + subject + ".");
-		}
-	}
-
-	private static FamilySearchException notFound(String subject) {
-		return new FamilySearchException(Reason.NOT_FOUND, "FamilySearch не нашёл: " + subject + ".");
-	}
-
-	private static String survivor(URI location) {
-		Matcher matcher = PERSON_IN_URL.matcher(String.valueOf(location));
-		return matcher.find() ? matcher.group(1) : "другая карточка, FamilySearch не назвал какая";
+		return "/platform/tree/persons/" + FamilySearchHttp.requireId(personId) + suffix;
 	}
 
 }

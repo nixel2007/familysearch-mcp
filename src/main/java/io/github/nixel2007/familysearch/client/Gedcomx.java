@@ -6,6 +6,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
@@ -35,6 +39,9 @@ final class Gedcomx {
 	static PersonView person(String personId, JsonNode person) {
 		JsonNode display = person.path("display");
 		List<PersonView.NameView> names = new ArrayList<>();
+		for (JsonNode name : person.path("names")) {
+			names.add(name(name));
+		}
 		String id = person.path("id").asString(personId);
 		return new PersonView(id, text(display.path("name")), text(display.path("gender")),
 				person.path("living").asBoolean(false), text(display.path("lifespan")), names,
@@ -51,7 +58,7 @@ final class Gedcomx {
 		}
 		List<ParentsView> parents = new ArrayList<>();
 		List<ParentsView> children = new ArrayList<>();
-		List<ParentsView> siblings = new ArrayList<>();
+		List<ParentsView> others = new ArrayList<>();
 		for (JsonNode link : document.path("childAndParentsRelationships")) {
 			ParentsView view = new ParentsView(text(link.path("id")), relative(people, link.path("child")),
 					relative(people, link.path("parent1")), parentType(link.path("parent1Facts")),
@@ -63,9 +70,19 @@ final class Gedcomx {
 				children.add(view);
 			}
 			else {
-				siblings.add(view);
+				others.add(view);
 			}
 		}
+		// В ответе есть и дедушки с бабушками, поэтому братья — только дети тех же родителей
+		Set<String> parentIds = parents.stream()
+			.flatMap((view) -> Stream.of(view.parent1(), view.parent2()))
+			.filter(Objects::nonNull)
+			.map(RelativeView::id)
+			.collect(Collectors.toSet());
+		List<ParentsView> siblings = others.stream()
+			.filter((view) -> Stream.of(view.parent1(), view.parent2())
+				.anyMatch((parent) -> parent != null && parentIds.contains(parent.id())))
+			.toList();
 		List<SpouseView> spouses = new ArrayList<>();
 		for (JsonNode couple : document.path("relationships")) {
 			JsonNode spouse = null;
@@ -81,6 +98,37 @@ final class Gedcomx {
 			}
 		}
 		return new RelativesView(personId, parents, spouses, children, siblings);
+	}
+
+	static PersonView.NameView name(JsonNode name) {
+		JsonNode form = name.path("nameForms").path(0);
+		String given = null;
+		String surname = null;
+		for (JsonNode part : form.path("parts")) {
+			String type = shortType(text(part.path("type")));
+			if ("Given".equals(type)) {
+				given = text(part.path("value"));
+			}
+			else if ("Surname".equals(type)) {
+				surname = text(part.path("value"));
+			}
+		}
+		return new PersonView.NameView(text(name.path("id")), shortType(text(name.path("type"))), given, surname,
+				text(form.path("fullText")), name.path("preferred").asBoolean(false));
+	}
+
+	/**
+	 * Факт или имя одной строкой — для ответа о том, что было до правки.
+	 */
+	static String describe(JsonNode conclusion) {
+		return conclusion.has("nameForms") ? name(conclusion).toString()
+				: facts(List.of(conclusion)).getFirst().toString();
+	}
+
+	static EditView.Source source(JsonNode description) {
+		return new EditView.Source(title(description), text(description.path("about")),
+				text(description.path("citations").path(0).path("value")),
+				text(description.path("notes").path(0).path("text")));
 	}
 
 	static List<SourceView> sources(JsonNode document) {
@@ -144,7 +192,7 @@ final class Gedcomx {
 			String principal = null;
 			List<String> others = new ArrayList<>();
 			for (JsonNode person : document.path("persons")) {
-				String name = name(person);
+				String name = displayName(person);
 				if (principal == null && person.path("principal").asBoolean(false)) {
 					principal = name;
 				}
@@ -167,7 +215,7 @@ final class Gedcomx {
 		List<RecordPerson> people = new ArrayList<>();
 		for (JsonNode person : document.path("persons")) {
 			String gender = text(person.path("display").path("gender"));
-			people.add(new RecordPerson(name(person),
+			people.add(new RecordPerson(displayName(person),
 					(gender != null) ? gender : shortType(text(person.path("gender").path("type"))),
 					facts(person.path("facts"))));
 		}
@@ -176,7 +224,7 @@ final class Gedcomx {
 				people, text(ofType(document, "DigitalArtifact").path("about")), recordUrl(recordId));
 	}
 
-	private static List<FactView> facts(JsonNode nodes) {
+	private static List<FactView> facts(Iterable<JsonNode> nodes) {
 		List<FactView> facts = new ArrayList<>();
 		for (JsonNode fact : nodes) {
 			facts.add(new FactView(text(fact.path("id")), shortType(text(fact.path("type"))),
@@ -228,7 +276,7 @@ final class Gedcomx {
 		return (value != null) ? value.replaceAll("</?[a-zA-Z]+>", "") : null;
 	}
 
-	private static String name(JsonNode person) {
+	private static String displayName(JsonNode person) {
 		String displayed = text(person.path("display").path("name"));
 		return (displayed != null) ? displayed : fullText(person.path("names").path(0));
 	}
@@ -249,7 +297,7 @@ final class Gedcomx {
 		return node.isNumber() ? node.asDouble() : null;
 	}
 
-	private static String text(JsonNode node) {
+	static String text(JsonNode node) {
 		return node.isMissingNode() || node.isNull() ? null : node.asString();
 	}
 
