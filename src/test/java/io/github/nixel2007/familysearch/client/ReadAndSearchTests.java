@@ -84,7 +84,7 @@ class ReadAndSearchTests {
 		assertThat(family).isEqualTo(new RelativesView("ME11-AAA",
 				List.of(new ParentsView("REL1-AAA", me, father, "BiologicalParent", null, null)),
 				List.of(new SpouseView("CPL1-AAA", wife,
-						List.of(new FactView("m-1", "Marriage", null, "9 октября 1935", null)))),
+						List.of(new FactView("m-1", "Marriage", null, "9 октября 1935", null, null)))),
 				List.of(new ParentsView("REL2-AAA", son, me, null, wife, null)),
 				List.of(new ParentsView("REL3-AAA", brother, father, null, null, null))));
 	}
@@ -229,7 +229,7 @@ class ReadAndSearchTests {
 		assertThat(this.client.record("token-1", "RC11-AAA")).isEqualTo(new RecordView("RC11-AAA", "Запись",
 				"Метрические книги", "\"Россия\", FamilySearch", "1907", "Тула",
 				List.of(new RecordPerson("Иоанн Грызлов", "Male",
-						List.of(new FactView("f-1", "Birth", null, "1907", null))),
+						List.of(new FactView("f-1", "Birth", null, "1907", null, null))),
 						new RecordPerson("Тимофей Георгиев", null, List.of())),
 				"https://www.familysearch.org/ark:/61903/3:1:3QS7-8966-G395",
 				"https://www.familysearch.org/ark:/61903/1:1:RC11-AAA"));

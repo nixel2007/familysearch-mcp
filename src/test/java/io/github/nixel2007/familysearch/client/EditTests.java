@@ -100,9 +100,63 @@ class EditTests {
 				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://familysearch.org/v1/LifeSketch",
 				  "value": "Родился в Туле.", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
 				""", withNoContent());
+		read(PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [
+				  {"id": "f-1", "type": "http://familysearch.org/v1/LifeSketch", "value": "Другая."},
+				  {"id": "f-2", "type": "http://familysearch.org/v1/LifeSketch", "value": "Родился в Туле."}]}]}
+				""");
 
-		this.editor.saveFact("token-1", "TEST-AAA", null, new Fact("LifeSketch", null, null, null, "Родился в Туле."),
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("LifeSketch", null, null, null, "Родился в Туле."), REASON);
+
+		assertThat(result.id()).isEqualTo("f-2");
+	}
+
+	@Test
+	void addsNameAndFindsItsId() {
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/MarriedName",
+				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [{"fullText": "Проба",
+				  "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]}]}]}
+				""", withNoContent());
+		read(PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [
+				  {"id": "n-1", "type": "http://gedcomx.org/BirthName", "nameForms": [{"fullText": "Проба",
+				   "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]},
+				  {"id": "n-2", "type": "http://gedcomx.org/MarriedName", "nameForms": [{"fullText": "Проба",
+				   "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]}]}]}
+				""");
+
+		Result result = this.editor.saveName("token-1", "TEST-AAA", null, new Name("MarriedName", "Проба", null, null),
 				REASON);
+
+		assertThat(result.id()).isEqualTo("n-2");
+	}
+
+	@Test
+	void addedFactIsReportedEvenWhenItsIdCannotBeRead() {
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://gedcomx.org/Occupation",
+				  "value": "токарь", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+		this.familySearch.expect(requestTo(PERSON)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("Occupation", null, null, null, "токарь"), REASON);
+
+		assertThat(result.done()).isEqualTo("Fact added");
+		assertThat(result.id()).isNull();
+	}
+
+	@Test
+	void deletesSourceAndRemembersIt() {
+		String description = API + "/sources/descriptions/SRC1-AAA";
+		read(description, """
+				{"sourceDescriptions": [{"id": "SRC1-AAA", "titles": [{"value": "Метрическая книга"}]}]}
+				""");
+		delete(description).andRespond(withNoContent());
+
+		assertThat(this.editor.deleteSource("token-1", "SRC1-AAA", REASON).before()).contains("Метрическая книга");
 	}
 
 	@Test
@@ -276,13 +330,31 @@ class EditTests {
 				""";
 		write(HttpMethod.POST, PERSON + "/notes", body.formatted(""),
 				created(HttpHeaders.LOCATION, PERSON + "/notes/note-1"));
+		readNote("Старый текст");
 		write(HttpMethod.POST, PERSON + "/notes/note-1", body.formatted("\"id\": \"note-1\", "), withNoContent());
+		readNote("Текст");
 		delete(PERSON + "/notes/note-1").andRespond(withNoContent());
 
 		assertThat(this.editor.saveNote("token-1", "TEST-AAA", null, "Тема", "Текст", REASON).id())
 			.isEqualTo("note-1");
-		this.editor.saveNote("token-1", "TEST-AAA", "note-1", "Тема", "Текст", REASON);
-		this.editor.deleteNote("token-1", "TEST-AAA", "note-1", REASON);
+		assertThat(this.editor.saveNote("token-1", "TEST-AAA", "note-1", "Тема", "Текст", REASON).before())
+			.contains("Старый текст");
+		assertThat(this.editor.deleteNote("token-1", "TEST-AAA", "note-1", REASON).before()).contains("Текст");
+	}
+
+	@Test
+	void refusesToTouchUnknownNote() {
+		readNote("Текст");
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.deleteNote("token-1", "TEST-AAA", "note-404", REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+	}
+
+	private void readNote(String text) {
+		read(PERSON + "/notes", """
+				{"persons": [{"id": "TEST-AAA", "notes": [{"id": "note-1", "subject": "Тема", "text": "%s"}]}]}
+				""".formatted(text));
 	}
 
 	@Test

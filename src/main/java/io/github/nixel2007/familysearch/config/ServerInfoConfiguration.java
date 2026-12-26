@@ -32,8 +32,8 @@ class ServerInfoConfiguration {
 
 			Editing. The tree is shared and others see every edit. Check search_tree before creating a person and \
 			get_relatives before adding a relationship. To change a fact, name or note, pass its id, otherwise a \
-			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact or a name, \
-			or changing a source, returns the previous content in before, so the edit can be undone.
+			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
+			a note or a source returns the previous content in before, so the edit can be undone.
 
 			Keep names, dates and places in the language of the source. If the session has expired, the owner needs \
 			to open FamilySearch in a browser or use this server's /session page.

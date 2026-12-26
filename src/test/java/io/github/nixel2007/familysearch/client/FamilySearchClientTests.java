@@ -37,7 +37,7 @@ class FamilySearchClientTests {
 			  ],
 			  "facts": [
 			    {"id": "f-1", "type": "http://gedcomx.org/Birth",
-			     "date": {"original": "3 мая 1865"}, "place": {"original": "Тула, Россия"}},
+			     "date": {"original": "3 мая 1865", "formal": "+1865-05-03"},"place": {"original": "Тула, Россия"}},
 			    {"id": "f-2", "type": "data:,Estate", "value": "крестьянин"}
 			  ]
 			}]}
@@ -73,8 +73,8 @@ class FamilySearchClientTests {
 		assertThat(person.lifespan()).isEqualTo("1865-1920");
 		assertThat(person.url()).isEqualTo("https://www.familysearch.org/tree/person/details/KWCB-XXX");
 		assertThat(person.facts()).containsExactly(
-				new PersonView.FactView("f-1", "Birth", null, "3 мая 1865", "Тула, Россия"),
-				new PersonView.FactView("f-2", "Estate", "крестьянин", null, null));
+				new PersonView.FactView("f-1", "Birth", null, "3 мая 1865", "+1865-05-03", "Тула, Россия"),
+				new PersonView.FactView("f-2", "Estate", "крестьянин", null, null, null));
 	}
 
 	@ParameterizedTest

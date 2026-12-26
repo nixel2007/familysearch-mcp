@@ -201,6 +201,15 @@ class EditTools {
 		return this.editor.detachSource(this.session.token(), personId, referenceId, reason);
 	}
 
+	@McpTool(name = "delete_source", title = "Delete source",
+			description = "Deletes a source for good and returns what it said. Only for a source created by mistake; "
+					+ "detach it from every person first. To take a source off one person, use detach_source." + SHARED)
+	Result deleteSource(
+			@McpToolParam(description = "Source descriptionId from get_sources", required = true) String descriptionId,
+			@McpToolParam(description = REASON, required = true) String reason) {
+		return this.editor.deleteSource(this.session.token(), descriptionId, reason);
+	}
+
 	@McpTool(name = "save_note", title = "Add or change note",
 			description = "Adds a note to a person, or replaces an existing one when noteId is given." + SHARED)
 	Result saveNote(@McpToolParam(description = PERSON_ID, required = true) String personId,

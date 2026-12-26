@@ -118,13 +118,22 @@ class McpServerTests {
 							"search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
-							"save_source", "detach_source", "save_note", "delete_note")))
+							"save_source", "detach_source", "delete_source", "save_note", "delete_note")))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc
 			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("Иван Петров")));
+
+		given(this.familySearch.person(TOKEN, "KWCB-YYY"))
+			.willThrow(new FamilySearchException(FamilySearchException.Reason.DELETED, "Deleted from the tree"));
+		this.mvc
+			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-YYY\"}}")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.isError").value(true))
+			.andExpect(jsonPath("$.result.content[0].text").value("Deleted from the tree"));
 	}
 
 	@Test

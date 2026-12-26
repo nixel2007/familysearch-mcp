@@ -125,6 +125,23 @@ final class Gedcomx {
 				: facts(List.of(conclusion)).getFirst().toString();
 	}
 
+	/**
+	 * Whether this is the fact that was sent. The formal date is not compared:
+	 * FamilySearch may write it its own way.
+	 */
+	static boolean matches(JsonNode node, GedcomxDocument.Fact sent) {
+		FactView fact = facts(List.of(node)).getFirst();
+		return Objects.equals(fact.type(), shortType(sent.type())) && Objects.equals(fact.value(), sent.value())
+				&& Objects.equals(fact.date(), (sent.date() != null) ? sent.date().original() : null)
+				&& Objects.equals(fact.place(), (sent.place() != null) ? sent.place().original() : null);
+	}
+
+	static boolean matches(JsonNode node, GedcomxDocument.Name sent) {
+		PersonView.NameView name = name(node);
+		return Objects.equals(name.type(), shortType(sent.type()))
+				&& Objects.equals(name.fullText(), sent.nameForms().getFirst().fullText());
+	}
+
 	static EditView.Source source(JsonNode description) {
 		return new EditView.Source(title(description), text(description.path("about")),
 				text(description.path("citations").path(0).path("value")),
@@ -229,7 +246,7 @@ final class Gedcomx {
 		for (JsonNode fact : nodes) {
 			facts.add(new FactView(text(fact.path("id")), shortType(text(fact.path("type"))),
 					text(fact.path("value")), text(fact.path("date").path("original")),
-					text(fact.path("place").path("original"))));
+					text(fact.path("date").path("formal")), text(fact.path("place").path("original"))));
 		}
 		return facts;
 	}
