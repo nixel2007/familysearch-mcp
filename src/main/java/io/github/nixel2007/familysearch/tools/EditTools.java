@@ -25,7 +25,10 @@ class EditTools {
 
 	private static final String FORMAL = "The same date in GEDCOM X format: +1910-02-06, +1910, A+1910 (about)";
 
-	private static final String PLACE = "Place as written in the source; search_places gives full standard names";
+	private static final String PLACE = "Place as written in the source";
+
+	private static final String PLACE_ID = "Id of the same place from search_places. Without it FamilySearch does not "
+			+ "know which place the text means";
 
 	private final FamilySearchEditor editor;
 
@@ -49,15 +52,18 @@ class EditTools {
 			@McpToolParam(description = "Birth. " + DATE, required = false) String birthDate,
 			@McpToolParam(description = "Birth. " + FORMAL, required = false) String birthDateFormal,
 			@McpToolParam(description = "Birth. " + PLACE, required = false) String birthPlace,
+			@McpToolParam(description = "Birth. " + PLACE_ID, required = false) String birthPlaceId,
 			@McpToolParam(description = "Death. " + DATE, required = false) String deathDate,
 			@McpToolParam(description = "Death. " + FORMAL, required = false) String deathDateFormal,
 			@McpToolParam(description = "Death. " + PLACE, required = false) String deathPlace,
+			@McpToolParam(description = "Death. " + PLACE_ID, required = false) String deathPlaceId,
 			@McpToolParam(description = "Set to true only after checking that none of possibleDuplicates is this "
 					+ "person. Default false", required = false) Boolean differentPerson,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.createPerson(this.session.token(),
-				new EditView.NewPerson(given, surname, sex, living, event(birthDate, birthDateFormal, birthPlace),
-						event(deathDate, deathDateFormal, deathPlace)),
+				new EditView.NewPerson(given, surname, sex, living, 
+						event(birthDate, birthDateFormal, birthPlace, birthPlaceId),
+						event(deathDate, deathDateFormal, deathPlace, deathPlaceId)),
 				Boolean.TRUE.equals(differentPerson), reason);
 	}
 
@@ -80,11 +86,13 @@ class EditTools {
 			@McpToolParam(description = DATE, required = false) String date,
 			@McpToolParam(description = FORMAL, required = false) String dateFormal,
 			@McpToolParam(description = PLACE, required = false) String place,
+			@McpToolParam(description = PLACE_ID + ". Changing place alone removes the old link",
+					required = false) String placeId,
 			@McpToolParam(description = "Value: occupation, rank, address, biography text",
 					required = false) String value,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveFact(this.session.token(), personId, factId,
-				new EditView.Fact(type, date, dateFormal, place, value), reason);
+				new EditView.Fact(type, date, dateFormal, place, placeId, value), reason);
 	}
 
 	@McpTool(name = "save_name", title = "Add or change name",
@@ -139,9 +147,10 @@ class EditTools {
 			@McpToolParam(description = "Marriage. " + DATE, required = false) String marriageDate,
 			@McpToolParam(description = "Marriage. " + FORMAL, required = false) String marriageDateFormal,
 			@McpToolParam(description = "Marriage. " + PLACE, required = false) String marriagePlace,
+			@McpToolParam(description = "Marriage. " + PLACE_ID, required = false) String marriagePlaceId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.linkSpouses(this.session.token(), person1Id, person2Id,
-				event(marriageDate, marriageDateFormal, marriagePlace), reason);
+				event(marriageDate, marriageDateFormal, marriagePlace, marriagePlaceId), reason);
 	}
 
 	@McpTool(name = "save_couple_fact", title = "Add or change couple fact",
@@ -155,9 +164,11 @@ class EditTools {
 			@McpToolParam(description = DATE, required = false) String date,
 			@McpToolParam(description = FORMAL, required = false) String dateFormal,
 			@McpToolParam(description = PLACE, required = false) String place,
+			@McpToolParam(description = PLACE_ID + ". Changing place alone removes the old link",
+					required = false) String placeId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveCoupleFact(this.session.token(), relationshipId, factId,
-				new EditView.Fact(type, date, dateFormal, place, null), reason);
+				new EditView.Fact(type, date, dateFormal, place, placeId, null), reason);
 	}
 
 	@McpTool(name = "delete_relationship", title = "Delete relationship",
@@ -232,9 +243,9 @@ class EditTools {
 		return this.editor.deleteNote(this.session.token(), personId, noteId, reason);
 	}
 
-	private static EditView.Fact event(String date, String formal, String place) {
-		return (date != null || formal != null || place != null) ? new EditView.Fact(null, date, formal, place, null)
-				: null;
+	private static EditView.Fact event(String date, String formal, String place, String placeId) {
+		return (date != null || formal != null || place != null || placeId != null)
+				? new EditView.Fact(null, date, formal, place, placeId, null) : null;
 	}
 
 }

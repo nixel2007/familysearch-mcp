@@ -269,7 +269,7 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			implements Conclusion {
 
 		static Fact of(String id, String type, EditView.Fact fact, Attribution attribution) {
-			return new Fact(id, type, Date.of(fact.date(), fact.dateFormal()), Place.of(fact.place()),
+			return new Fact(id, type, Date.of(fact.date(), fact.dateFormal()), Place.of(fact.place(), fact.placeId()),
 					textOrNull(fact.value()), attribution);
 		}
 
@@ -294,6 +294,14 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			return (this.place != null) ? this.place.original() : null;
 		}
 
+		String placeId() {
+			return (this.place != null) ? this.place.id() : null;
+		}
+
+		String standardPlace() {
+			return (this.place != null) ? this.place.standard() : null;
+		}
+
 	}
 
 	record Date(String original, String formal) {
@@ -307,10 +315,32 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 	}
 
-	record Place(String original) {
+	/**
+	 * {@code description} is a hash and the id of a place in the directory. FamilySearch
+	 * itself fills {@code normalized} with the name of that place.
+	 */
+	record Place(String original, String description, List<TextValue> normalized) {
 
-		static Place of(String original) {
-			return StringUtils.hasText(original) ? new Place(original) : null;
+		Place {
+			normalized = orEmpty(normalized);
+		}
+
+		static Place of(String original, String id) {
+			if (StringUtils.hasText(original)) {
+				return new Place(original, StringUtils.hasText(id) ? "#" + id : null, null);
+			}
+			if (StringUtils.hasText(id)) {
+				throw new IllegalArgumentException("Together with placeId give place, the text from the source.");
+			}
+			return null;
+		}
+
+		String id() {
+			return (this.description != null) ? this.description.replaceFirst("^#", "") : null;
+		}
+
+		String standard() {
+			return first(this.normalized).map(TextValue::value).orElse(null);
 		}
 
 	}

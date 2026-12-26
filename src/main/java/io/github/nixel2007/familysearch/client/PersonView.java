@@ -17,9 +17,16 @@ public record PersonView(String id, String name, String gender, boolean living, 
 
 	/**
 	 * A fact. The {@code id} is needed to change or delete it later. {@code dateFormal}
-	 * is how FamilySearch understood the date.
+	 * is how FamilySearch understood the date. {@code placeId} and {@code placeStandard}
+	 * say which place of the FamilySearch directory the fact is linked to, if any.
 	 */
-	public record FactView(String id, String type, String value, String date, String dateFormal, String place) {
+	public record FactView(String id, String type, String value, String date, String dateFormal, String place,
+			String placeId, String placeStandard) {
+
+		FactView(String id, String type, String value, String date, String dateFormal, String place) {
+			this(id, type, value, date, dateFormal, place, null, null);
+		}
+
 	}
 
 }

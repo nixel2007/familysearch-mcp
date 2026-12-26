@@ -203,6 +203,9 @@ interface FamilySearchApi {
 	GedcomxFeed searchPlaces(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam String q,
 			@RequestParam int count);
 
+	@GetExchange("/places/description/{placeId}")
+	GedcomxDocument place(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String placeId);
+
 	@GetExchange("/records/personas/{recordId}")
 	GedcomxDocument record(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String recordId);
 

@@ -50,7 +50,8 @@ class ServerInfoConfiguration {
 			create_upload_link gives a link to send a scan or photo to, add_story attaches a text. Memories are \
 			public.
 
-			Keep names, dates and places in the language of the source. If there is no session or it has \
+			Keep names, dates and places in the language of the source. Next to the text of a place give its id from \
+			search_places, choosing the place as it was at the date of the event. If there is no session or it has \
 			expired, the user needs to open FamilySearch in a browser or use this server's /session page.
 			""";
 
