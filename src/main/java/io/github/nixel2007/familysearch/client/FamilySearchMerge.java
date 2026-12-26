@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.nixel2007.familysearch.client.ChangesView.Change;
+import io.github.nixel2007.familysearch.client.DifferentPeopleView.Mark;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Permission;
@@ -117,6 +118,35 @@ public class FamilySearchMerge {
 				duplicateId, null);
 	}
 
+	public DifferentPeopleView different(String token, String personId) {
+		FamilySearchHttp.requireId(personId);
+		List<Mark> marks = this.http
+			.read("people marked as different from " + personId, () -> this.api.notAMatch(bearer(token), personId))
+			.persons()
+			.stream()
+			.map((person) -> new Mark(person.id(),
+					(person.attribution() != null) ? person.attribution().changeMessage() : null))
+			.toList();
+		return new DifferentPeopleView(personId, marks);
+	}
+
+	public Result markDifferent(String token, String personId, String otherId, String reason) {
+		FamilySearchHttp.requireReason(reason);
+		requireDifferent(personId, otherId);
+		GedcomxDocument document = GedcomxDocument.of(Person.mention(otherId, new Attribution(reason)));
+		this.http.write("marking " + personId + " and " + otherId + " as different people",
+				() -> this.api.markNotAMatch(bearer(token), personId, document));
+		return new Result("Marked as different people", otherId, null);
+	}
+
+	public Result unmarkDifferent(String token, String personId, String otherId, String reason) {
+		FamilySearchHttp.requireReason(reason);
+		requireDifferent(personId, otherId);
+		this.http.write("taking back the mark that " + personId + " and " + otherId + " are different people",
+				() -> this.api.unmarkNotAMatch(bearer(token), encoded(reason), personId, otherId));
+		return new Result("The two are no longer marked as different people", otherId, null);
+	}
+
 	/**
 	 * One merge has the same id in both histories, up to the number of the entry.
 	 */
@@ -144,10 +174,8 @@ public class FamilySearchMerge {
 	 * The merge is already undone here, so a failure is only mentioned.
 	 */
 	private String markAsDifferent(String token, String survivorId, String duplicateId, String reason) {
-		GedcomxDocument document = GedcomxDocument.of(Person.mention(duplicateId, new Attribution(reason)));
 		try {
-			this.http.write("marking " + survivorId + " and " + duplicateId + " as different people",
-					() -> this.api.markNotAMatch(bearer(token), survivorId, document));
+			markDifferent(token, survivorId, duplicateId, reason);
 			return ", the two are marked as different people";
 		}
 		catch (FamilySearchException ex) {
@@ -246,7 +274,7 @@ public class FamilySearchMerge {
 		FamilySearchHttp.requireId(survivorId);
 		FamilySearchHttp.requireId(duplicateId);
 		if (survivorId.equals(duplicateId)) {
-			throw new IllegalArgumentException("A person cannot be merged into themselves.");
+			throw new IllegalArgumentException("These must be two people, but the ids are the same.");
 		}
 	}
 

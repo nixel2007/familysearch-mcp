@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.jayway.jsonpath.DocumentContext;
+import io.github.nixel2007.familysearch.client.DifferentPeopleView.Mark;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.MergeView.Choices;
 import io.github.nixel2007.familysearch.client.MergeView.Item;
@@ -193,6 +194,60 @@ class MergeTests {
 			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
 		assertThatIllegalArgumentException()
 			.isThrownBy(() -> this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", false, " "));
+	}
+
+	@Test
+	void marksPeopleAsDifferentWithoutAMerge() {
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match"))
+			.andExpect(method(HttpMethod.POST))
+			.andExpect(content().json("""
+					{"persons": [{"id": "TEST-BBB", "attribution": {"changeMessage": "Проверка сервера"}}]}
+					""", JsonCompareMode.STRICT))
+			.andRespond(withNoContent());
+
+		assertThat(this.merge.markDifferent("token-1", "TEST-AAA", "TEST-BBB", REASON).done())
+			.contains("different people");
+	}
+
+	@Test
+	void saysSoWhenPeopleAreNotMarkedAsDifferent() {
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match"))
+			.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.merge.markDifferent("token-1", "TEST-AAA", "TEST-BBB", REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.THROTTLED));
+	}
+
+	@Test
+	void listsPeopleMarkedAsDifferent() {
+		read(PERSONS + "TEST-AAA/not-a-match", """
+				{"persons": [{"id": "TEST-BBB", "attribution": {"changeMessage": "Разные отцы"}}, {"id": "TEST-CCC"}]}
+				""");
+
+		assertThat(this.merge.different("token-1", "TEST-AAA")).isEqualTo(new DifferentPeopleView("TEST-AAA",
+				List.of(new Mark("TEST-BBB", "Разные отцы"), new Mark("TEST-CCC", null))));
+	}
+
+	@Test
+	void takesTheMarkBack() {
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match/TEST-BBB"))
+			.andExpect(method(HttpMethod.DELETE))
+			.andExpect(header("X-Reason", EditTests.ENCODED_REASON))
+			.andRespond(withNoContent());
+
+		assertThat(this.merge.unmarkDifferent("token-1", "TEST-AAA", "TEST-BBB", REASON).done())
+			.contains("no longer marked");
+	}
+
+	@Test
+	void marksNobodyWithoutAReasonOrAsDifferentFromThemselves() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.merge.markDifferent("token-1", "TEST-AAA", "TEST-BBB", " "));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.merge.markDifferent("token-1", "TEST-AAA", "TEST-AAA", REASON));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.merge.unmarkDifferent("token-1", "TEST-AAA", "TEST-BBB", " "));
 	}
 
 	private void readHistory() {

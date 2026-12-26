@@ -2,6 +2,7 @@ package io.github.nixel2007.familysearch.tools;
 
 import java.util.List;
 
+import io.github.nixel2007.familysearch.client.DifferentPeopleView;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchMerge;
 import io.github.nixel2007.familysearch.client.MergeView;
@@ -67,6 +68,32 @@ class MergeTools {
 			@McpToolParam(description = "Why these are different people, citing the sources. Shown in the change "
 					+ "history", required = true) String reason) {
 		return this.merge.undo(this.session.token(), survivorId, duplicateId, Boolean.TRUE.equals(notAMatch), reason);
+	}
+
+	@McpTool(name = "get_not_a_match", title = "Get people marked as different",
+			description = "People marked as not being the same person as this one, with the reasons.",
+			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
+	DifferentPeopleView getNotAMatch(@McpToolParam(description = "Person id", required = true) String personId) {
+		return this.merge.different(this.session.token(), personId);
+	}
+
+	@McpTool(name = "mark_not_a_match", title = "Mark two people as different",
+			description = "Records that two similar people are not the same person, so that nobody merges them by "
+					+ "mistake. Do it only when the sources show it. The tree is shared worldwide, so others will see "
+					+ "this. unmark_not_a_match takes it back.")
+	Result markNotAMatch(@McpToolParam(description = "Id of one person", required = true) String personId,
+			@McpToolParam(description = "Id of the other person", required = true) String otherPersonId,
+			@McpToolParam(description = "Why these are different people, citing the sources",
+					required = true) String reason) {
+		return this.merge.markDifferent(this.session.token(), personId, otherPersonId, reason);
+	}
+
+	@McpTool(name = "unmark_not_a_match", title = "Take back the mark that two people are different",
+			description = "Takes back mark_not_a_match: the two can be offered as duplicates and merged again.")
+	Result unmarkNotAMatch(@McpToolParam(description = "Id of one person", required = true) String personId,
+			@McpToolParam(description = "Id of the other person", required = true) String otherPersonId,
+			@McpToolParam(description = "Why the mark was wrong, citing the sources", required = true) String reason) {
+		return this.merge.unmarkDifferent(this.session.token(), personId, otherPersonId, reason);
 	}
 
 }

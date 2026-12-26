@@ -44,7 +44,8 @@ class ServerInfoConfiguration {
 			id; restore_change brings back a deleted name or fact, restore_person someone deleted or merged, and \
 			undo_merge takes back a whole merge.
 
-			Duplicates and files. compare_people shows what merging two people would do, merge_people merges them. \
+			Duplicates and files. compare_people shows what merging two people would do, merge_people merges them, \
+			mark_not_a_match records that they are different people. \
 			create_upload_link gives a link to send a scan or photo to, add_story attaches a text. Memories are \
 			public.
 
