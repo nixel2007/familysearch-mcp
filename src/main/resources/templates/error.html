@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FamilySearch MCP</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    small { color: #555; }
+  </style>
+</head>
+<body th:switch="${path}">
+<th:block th:case="'/oauth2/authorize'">
+  <h1>This agent cannot be connected</h1>
+  <p>The server does not accept the client ID or the return address that the agent sent.</p>
+  <p>If the agent was connected before, it has kept an old client ID, and reconnecting does not change it.
+    Delete this server from the agent, then add it again with only the address of this server.
+    Leave the client ID and the secret empty.</p>
+  <p>If that does not help, the agent may not support Client ID Metadata Documents, which this server needs.</p>
+</th:block>
+<th:block th:case="'/connect'">
+  <h1>This request is no longer valid</h1>
+  <p>It was already answered, or it belongs to another Google account. Start the connection again in the agent.</p>
+</th:block>
+<th:block th:case="*">
+  <h1 th:text="${status == 403} ? 'You have no access to this page' : 'Something went wrong'">Something went wrong</h1>
+  <p th:if="${status == 403}">You are signed in with an account that is not allowed on this server.</p>
+</th:block>
+<p><small th:text="|${status} ${error}|">400 Bad Request</small></p>
+</body>
+</html>
