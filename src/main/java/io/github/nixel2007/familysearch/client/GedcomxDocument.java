@@ -200,6 +200,15 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			return first(this.notes).map(Note::text).orElse(null);
 		}
 
+		/**
+		 * The formal date, or the text if FamilySearch did not understand it.
+		 */
+		String formalDate() {
+			return first(this.coverage).map(Coverage::temporal)
+				.map((date) -> (date.formal() != null) ? date.formal() : date.original())
+				.orElse(null);
+		}
+
 		String date() {
 			return first(this.coverage).map(Coverage::temporal).map(Date::original).orElse(null);
 		}

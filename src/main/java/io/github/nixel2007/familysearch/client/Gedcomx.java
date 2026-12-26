@@ -29,6 +29,7 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDescription;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDisplay;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.ChangeInfo;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Contributor;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Entry;
@@ -36,6 +37,8 @@ import io.github.nixel2007.familysearch.client.GedcomxFeed.Link;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.MatchInfo;
 import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
 import io.github.nixel2007.familysearch.client.MatchesView.RecordHint;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.Attached;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.Description;
 import io.github.nixel2007.familysearch.client.PersonView.FactView;
 import io.github.nixel2007.familysearch.client.PersonView.NameView;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
@@ -57,6 +60,11 @@ final class Gedcomx {
 	private static final String SITE = "https://www.familysearch.org";
 
 	private static final Pattern RESTORE_LINK = Pattern.compile("/changes/([^/?]+)/restore");
+
+	/**
+	 * The name goes up to the date, which is not always there.
+	 */
+	private static final Pattern ENTRY_FOR = Pattern.compile(" in entry for (.+?)(, [^,]*\\d{4})?\\.?$");
 
 	private Gedcomx() {
 	}
@@ -180,13 +188,39 @@ final class Gedcomx {
 				return new SourceView(reference.id(), reference.descriptionId(),
 						source.map(SourceDescription::title).orElse(null),
 						source.map(SourceDescription::about).orElse(null), source.map(Gedcomx::citation).orElse(null),
-						source.map(SourceDescription::note).orElse(null),
-						reference.tags()
-							.stream()
-							.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
-							.toList());
+						source.map(SourceDescription::note).orElse(null), tags(reference));
 			})
 			.toList();
+	}
+
+	static List<Attached> attachedSources(GedcomxDocument document) {
+		return document.person()
+			.stream()
+			.flatMap((person) -> person.sources().stream())
+			.map((reference) -> new Attached(reference.id(), reference.descriptionId(), tags(reference)))
+			.toList();
+	}
+
+	private static List<String> tags(SourceReference reference) {
+		return reference.tags()
+			.stream()
+			.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
+			.toList();
+	}
+
+	static Description description(SourceDescription source, boolean includeCitation) {
+		String citation = citation(source);
+		boolean repetitive = "FSREADONLY".equals(source.resourceType());
+		return new Description(source.id(), source.title(), source.about(), source.formalDate(), source.place(),
+				entryFor(citation), (includeCitation || !repetitive) ? citation : null, source.note());
+	}
+
+	/**
+	 * FamilySearch tells whose record it is only in the text of the citation.
+	 */
+	private static String entryFor(String citation) {
+		Matcher entry = ENTRY_FOR.matcher((citation != null) ? citation : "");
+		return entry.find() ? entry.group(1) : null;
 	}
 
 	static List<NoteView> notes(GedcomxDocument document) {

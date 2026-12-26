@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.Attached;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.Description;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.PersonSources;
 import io.github.nixel2007.familysearch.client.PeopleView.Card;
 import io.github.nixel2007.familysearch.client.PeopleView.Child;
 import io.github.nixel2007.familysearch.client.PeopleView.Failure;
@@ -198,6 +201,91 @@ class PeopleTests {
 		assertThatIllegalArgumentException().isThrownBy(() -> this.people.read("token-1", null, true));
 		assertThatIllegalArgumentException().isThrownBy(() -> this.people.read("token-1", tooMany, true))
 			.withMessageContaining("100");
+	}
+
+	@Test
+	void describesSourceOfSeveralPeopleOnce() {
+		answer("?pids=TEST-AAA,TEST-BBB,TEST-CCC", people("TEST-AAA", "TEST-BBB", "TEST-CCC"));
+		answer("/TEST-AAA/sources", sources("TEST-AAA", "SRC1-AAA"));
+		answer("/TEST-BBB/sources", sources("TEST-BBB", "SRC1-AAA"));
+		answer("/TEST-CCC/sources", withNoContent());
+
+		PeopleSourcesView view = this.people.sources("token-1", List.of("TEST-AAA", "TEST-BBB", "TEST-CCC"), false);
+
+		assertThat(view.people()).containsExactly(
+				new PersonSources("TEST-AAA", "TEST-AAA",
+						List.of(new Attached("ref-TEST-AAA", "SRC1-AAA", List.of("Name", "f-2")))),
+				new PersonSources("TEST-BBB", "TEST-BBB",
+						List.of(new Attached("ref-TEST-BBB", "SRC1-AAA", List.of("Name", "f-2")))),
+				new PersonSources("TEST-CCC", "TEST-CCC", List.of()));
+		assertThat(view.sources()).extracting(Description::descriptionId).containsExactly("SRC1-AAA");
+		assertThat(view.failed()).isEmpty();
+	}
+
+	@Test
+	void tellsWhenAndWhoseRecordItIsAndLeavesOutRepetitiveCitation() {
+		String citation = "\"Книги, 1722-1936\", FamilySearch (https://example.org/1 : Fri Oct 25 19:25:42 UTC 2024), "
+				+ "Лев Толстой in entry for Илья, 23 May 1866.";
+		answer("?pids=TEST-AAA", people("TEST-AAA"));
+		answer("/TEST-AAA/sources", sources("TEST-AAA", "SRC1-AAA"));
+		answer("?pids=TEST-AAA", people("TEST-AAA"));
+		answer("/TEST-AAA/sources", sources("TEST-AAA", "SRC1-AAA"));
+
+		assertThat(this.people.sources("token-1", List.of("TEST-AAA"), false).sources())
+			.containsExactly(new Description("SRC1-AAA", "Лев Толстой", "https://example.org/1", "+1866-05-23",
+					"Тульская губерния", "Илья", null, null));
+		assertThat(this.people.sources("token-1", List.of("TEST-AAA"), true).sources()).singleElement()
+			.satisfies((source) -> assertThat(source.citation()).isEqualTo(citation));
+	}
+
+	@Test
+	void citationWrittenByPersonIsAlwaysKept() {
+		answer("?pids=TEST-AAA", people("TEST-AAA"));
+		answer("/TEST-AAA/sources", """
+				{"persons": [{"id": "TEST-AAA", "sources": [{"id": "ref-1", "descriptionId": "SRC2-AAA"}]}],
+				 "sourceDescriptions": [{"id": "SRC2-AAA", "resourceType": "DEFAULT", "titles": [{"value": "Ревизия"}],
+				   "citations": [{"value": "ГАТО ф. 3"}], "notes": [{"text": "лист 12"}]}]}
+				""");
+
+		assertThat(this.people.sources("token-1", List.of("TEST-AAA"), false).sources())
+			.containsExactly(new Description("SRC2-AAA", "Ревизия", null, null, null, null, "ГАТО ф. 3", "лист 12"));
+	}
+
+	@Test
+	void everyPersonWithoutReadSourcesIsNamedAsFailed() {
+		answer("?pids=TEST-AAA,TEST-BBB,MERG-111,DELE-111", people("TEST-AAA", "TEST-BBB"));
+		answer("/MERG-111", withStatus(HttpStatus.MOVED_PERMANENTLY).header(HttpHeaders.LOCATION, PERSONS + "/LIVE-111"));
+		answer("/LIVE-111", people("LIVE-111"));
+		answer("/DELE-111", withStatus(HttpStatus.GONE));
+		answer("/TEST-AAA/sources", withServerError());
+		answer("/TEST-BBB/sources", sources("TEST-BBB", "SRC1-AAA"));
+		answer("/LIVE-111/sources", withNoContent());
+
+		PeopleSourcesView view = this.people.sources("token-1",
+				List.of("TEST-AAA", "TEST-BBB", "MERG-111", "DELE-111"), false);
+
+		assertThat(view.people()).extracting(PersonSources::id).containsExactly("TEST-BBB", "LIVE-111");
+		assertThat(view.people()).extracting(PersonSources::requestedId).containsExactly("TEST-BBB", "MERG-111");
+		assertThat(view.failed()).containsExactly(new Failure("TEST-AAA", Reason.UPSTREAM),
+				new Failure("DELE-111", Reason.DELETED));
+	}
+
+	@Test
+	void sourcesAlsoTakeFromOneToHundredPeople() {
+		assertThatIllegalArgumentException().isThrownBy(() -> this.people.sources("token-1", List.of(), false));
+	}
+
+	private static String sources(String personId, String sourceId) {
+		return """
+				{"persons": [{"id": "%1$s", "sources": [{"id": "ref-%1$s", "descriptionId": "%2$s",
+				   "tags": [{"resource": "http://gedcomx.org/Name"}, {"conclusionId": "f-2"}]}]}],
+				 "sourceDescriptions": [{"id": "%2$s", "resourceType": "FSREADONLY", "about": "https://example.org/1",
+				   "titles": [{"value": "Лев Толстой"}],
+				   "coverage": [{"temporal": {"original": "23 May 1866", "formal": "+1866-05-23"},
+				     "spatial": {"original": "Тульская губерния"}}],
+				   "citations": [{"value": "\\"Книги, 1722-1936\\", <i>FamilySearch</i> (https://example.org/1 : \
+				Fri Oct 25 19:25:42 UTC 2024), Лев Толстой in entry for Илья, 23 May 1866."}]}]}
+				""".formatted(personId, sourceId);
 	}
 
 	private void answer(String path, String body) {

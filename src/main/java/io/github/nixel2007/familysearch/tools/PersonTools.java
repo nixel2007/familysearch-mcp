@@ -5,6 +5,7 @@ import java.util.List;
 import io.github.nixel2007.familysearch.client.AttachmentsView;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchPeople;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView;
 import io.github.nixel2007.familysearch.client.PeopleView;
 import io.github.nixel2007.familysearch.client.PersonView;
 import io.github.nixel2007.familysearch.client.RelativesView;
@@ -63,10 +64,28 @@ class PersonTools {
 	}
 
 	@McpTool(name = "get_sources", title = "Get sources",
-			description = "Sources attached to a person: title, link, citation and note.",
+			description = "Sources attached to a person: title, link, citation, note and tags, which say what the "
+					+ "source supports.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	AttachmentsView.Sources getSources(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.sources(this.session.token(), personId);
+	}
+
+	@McpTool(name = "get_people_sources", title = "Get sources of many people",
+			description = "Reads the sources of up to 100 people at once. Use it instead of many get_sources calls. "
+					+ "Each source is described once in sources, and people refer to it by descriptionId. recordDate, "
+					+ "recordPlace and entryFor tell when, where and about whom the record was made; entryFor is there "
+					+ "only if that is someone else, such as a child in whose baptism record a parent is named. Empty "
+					+ "fields are left out. Every id ends up in people or in failed with a reason; read the THROTTLED "
+					+ "ones again later. If id differs from requestedId, that person was merged into this one.",
+			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
+	PeopleSourcesView getPeopleSources(
+			@McpToolParam(description = "From 1 to 100 person ids; repeats are dropped",
+					required = true) List<String> personIds,
+			@McpToolParam(description = "Whether to add the citations of FamilySearch records, which mostly repeat the "
+					+ "title, link and date. Other citations are always there. Default false",
+					required = false) Boolean includeCitations) {
+		return this.people.sources(this.session.token(), personIds, Boolean.TRUE.equals(includeCitations));
 	}
 
 	@McpTool(name = "get_notes", title = "Get notes", description = "Notes left on a person's page in the tree.",

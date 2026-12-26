@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -13,10 +14,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.Description;
+import io.github.nixel2007.familysearch.client.PeopleSourcesView.PersonSources;
 import io.github.nixel2007.familysearch.client.PeopleView.Card;
 import io.github.nixel2007.familysearch.client.PeopleView.Child;
 import io.github.nixel2007.familysearch.client.PeopleView.Failure;
@@ -29,7 +33,7 @@ import org.springframework.web.client.RestClient;
 
 /**
  * Reads many people in one go. The people themselves come in one request, but
- * FamilySearch gives relatives only one person at a time.
+ * FamilySearch gives relatives and sources only one person at a time.
  */
 public class FamilySearchPeople {
 
@@ -61,11 +65,44 @@ public class FamilySearchPeople {
 	}
 
 	public PeopleView read(String token, List<String> personIds, boolean includeRelatives) {
-		List<String> ids = (personIds != null) ? personIds.stream().distinct().toList() : List.of();
-		if (ids.isEmpty() || ids.size() > MAX_PEOPLE) {
-			throw new IllegalArgumentException("Give from 1 to " + MAX_PEOPLE + " person ids.");
-		}
-		return new Reading(token, includeRelatives).read(ids);
+		Reading reading = new Reading(token);
+		Outcome<Card> outcome = reading.read(personIds, (found) -> reading.card(found, includeRelatives));
+		return new PeopleView(outcome.done(), outcome.failed());
+	}
+
+	/**
+	 * @param includeCitations whether to repeat the citations that FamilySearch makes for
+	 * its own records out of the title, link and date
+	 */
+	public PeopleSourcesView sources(String token, List<String> personIds, boolean includeCitations) {
+		Reading reading = new Reading(token);
+		Outcome<FoundSources> outcome = reading.read(personIds, reading::sources);
+		Map<String, Description> descriptions = new LinkedHashMap<>();
+		outcome.done()
+			.stream()
+			.flatMap((found) -> Gedcomx.attachedSources(found.document())
+				.stream()
+				.flatMap((attached) -> found.document().source(attached.descriptionId()).stream()))
+			.forEach((source) -> descriptions.computeIfAbsent(source.id(),
+					(id) -> Gedcomx.description(source, includeCitations)));
+		List<PersonSources> people = outcome.done()
+			.stream()
+			.map((found) -> new PersonSources(found.person().id(), found.person().requestedId(),
+					Gedcomx.attachedSources(found.document())))
+			.toList();
+		return new PeopleSourcesView(people, List.copyOf(descriptions.values()), outcome.failed());
+	}
+
+	/**
+	 * {@code id} differs from {@code requestedId} if the person was merged.
+	 */
+	private record Found(String requestedId, String id, Person person) {
+	}
+
+	private record FoundSources(Found person, GedcomxDocument document) {
+	}
+
+	private record Outcome<T>(List<T> done, List<Failure> failed) {
 	}
 
 	/**
@@ -77,29 +114,30 @@ public class FamilySearchPeople {
 
 		private final String bearer;
 
-		private final boolean includeRelatives;
-
 		private final Instant deadline = Instant.now().plus(PATIENCE);
 
 		private final AtomicReference<FamilySearchException> stopped = new AtomicReference<>();
 
-		private Reading(String token, boolean includeRelatives) {
+		private Reading(String token) {
 			this.bearer = FamilySearchHttp.bearer(token);
-			this.includeRelatives = includeRelatives;
 		}
 
-		private PeopleView read(List<String> ids) {
+		private <T> Outcome<T> read(List<String> personIds, Function<Found, T> details) {
+			List<String> ids = (personIds != null) ? personIds.stream().distinct().toList() : List.of();
+			if (ids.isEmpty() || ids.size() > MAX_PEOPLE) {
+				throw new IllegalArgumentException("Give from 1 to " + MAX_PEOPLE + " person ids.");
+			}
 			Map<String, Person> listed = readList(ids.stream().filter(FamilySearchHttp::isId).toList());
-			List<Callable<Card>> tasks = ids.stream()
-				.<Callable<Card>>map((id) -> () -> card(id, listed.get(id)))
+			List<Callable<T>> tasks = ids.stream()
+				.<Callable<T>>map((id) -> () -> details.apply(find(id, listed.get(id))))
 				.toList();
-			List<Card> people = new ArrayList<>();
+			List<T> done = new ArrayList<>();
 			List<Failure> failed = new ArrayList<>();
 			try (ExecutorService executor = Executors.newFixedThreadPool(FamilySearchPeople.this.parallelism)) {
-				List<Future<Card>> results = executor.invokeAll(tasks);
+				List<Future<T>> results = executor.invokeAll(tasks);
 				for (int i = 0; i < results.size(); i++) {
 					try {
-						people.add(results.get(i).get());
+						done.add(results.get(i).get());
 					}
 					catch (ExecutionException ex) {
 						failed.add(new Failure(ids.get(i), reason(ex)));
@@ -109,7 +147,7 @@ public class FamilySearchPeople {
 			catch (InterruptedException ex) {
 				throw interrupted();
 			}
-			return new PeopleView(people, failed);
+			return new Outcome<>(done, failed);
 		}
 
 		/**
@@ -130,7 +168,7 @@ public class FamilySearchPeople {
 			return people;
 		}
 
-		private Card card(String requestedId, Person listed) {
+		private Found find(String requestedId, Person listed) {
 			String id = requestedId;
 			Person person = listed;
 			for (int merges = 0; person == null; merges++) {
@@ -144,14 +182,23 @@ public class FamilySearchPeople {
 					id = ex.survivorId().orElseThrow(() -> ex);
 				}
 			}
-			PersonView view = Gedcomx.person(id, person);
-			if (!this.includeRelatives) {
-				return new Card(id, requestedId, view.gender(), view.living(), view.names(), view.facts(), null, null,
-						null);
+			return new Found(requestedId, id, person);
+		}
+
+		private Card card(Found found, boolean includeRelatives) {
+			PersonView view = Gedcomx.person(found.id(), found.person());
+			if (!includeRelatives) {
+				return new Card(found.id(), found.requestedId(), view.gender(), view.living(), view.names(),
+						view.facts(), null, null, null);
 			}
-			RelativesView family = readFamily(id);
-			return new Card(id, requestedId, view.gender(), view.living(), view.names(), view.facts(), parents(family),
-					spouses(family), children(family));
+			RelativesView family = readFamily(found.id());
+			return new Card(found.id(), found.requestedId(), view.gender(), view.living(), view.names(), view.facts(),
+					parents(family), spouses(family), children(family));
+		}
+
+		private FoundSources sources(Found found) {
+			return new FoundSources(found,
+					read("sources of " + found.id(), () -> this.api.sources(this.bearer, found.id())));
 		}
 
 		private Person readAlone(String id) {

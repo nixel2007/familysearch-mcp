@@ -31,7 +31,7 @@ class ServerInfoConfiguration {
 			find_record_hints return what FamilySearch itself takes for a match.
 
 			Reading. get_person returns names and facts with their ids, get_relatives the family with relationship \
-			ids, get_people both for up to 100 people at once; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
+			ids, get_people both and get_people_sources the sources for up to 100 people at once; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
 			links to the scan. The index can be wrong, so draw conclusions from the scan.
 
 			Editing. The tree is shared and others see every edit. Check search_tree before creating a person (create_person \

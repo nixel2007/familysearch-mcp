@@ -14,6 +14,7 @@ import io.github.nixel2007.familysearch.client.FamilySearchEditor;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories.Memory;
+import io.github.nixel2007.familysearch.client.FamilySearchPeople;
 import io.github.nixel2007.familysearch.client.PersonView;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,6 +77,9 @@ class McpServerTests {
 	private FamilySearchEditor editor;
 
 	@MockitoBean
+	private FamilySearchPeople people;
+
+	@MockitoBean
 	private ClientIdMetadataDocumentResolver documents;
 
 	@Test
@@ -135,7 +139,7 @@ class McpServerTests {
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.tools[*].name",
-					containsInAnyOrder("get_people", "get_person","get_relatives", "get_sources", "get_notes", "get_memories",
+					containsInAnyOrder("get_people", "get_person","get_relatives", "get_sources", "get_people_sources", "get_notes", "get_memories",
 							"find_duplicates", "find_record_hints", "search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
@@ -201,6 +205,21 @@ class McpServerTests {
 		then(this.editor).should()
 			.addSource(TOKEN, "KWCB-XXX", new EditView.Source("t", null, null, null), List.of("Name", "Birth"), "r");
 		then(this.editor).should().tagSource(TOKEN, "KWCB-XXX", "ref-1", List.of("Death"), "r");
+	}
+
+	@Test
+	void sourcesOfManyPeopleAreReadWithoutRepetitiveCitationsUnlessAsked() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+		String accessToken = accessToken();
+
+		call(accessToken, "get_people_sources", """
+				{"personIds": ["KWCB-XXX", "KWCB-YYY"]}""");
+		call(accessToken, "get_people_sources", """
+				{"personIds": ["KWCB-XXX"], "includeCitations": true}""");
+
+		then(this.people).should().sources(TOKEN, List.of("KWCB-XXX", "KWCB-YYY"), false);
+		then(this.people).should().sources(TOKEN, List.of("KWCB-XXX"), true);
 	}
 
 	private void call(String accessToken, String tool, String arguments) throws Exception {
