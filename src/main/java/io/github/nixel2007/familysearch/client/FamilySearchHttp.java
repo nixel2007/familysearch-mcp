@@ -129,7 +129,7 @@ class FamilySearchHttp {
 		send(this.restClient.put()
 			.uri(url)
 			.contentType(MediaType.APPLICATION_JSON)
-			.body(this.jsonMapper.writeValueAsBytes(body)), token, subject);
+			.body(this.jsonMapper.writeValueAsBytes(body)), token, MediaType.APPLICATION_JSON_VALUE, subject);
 	}
 
 	Written upload(String token, String path, Map<String, Object> parameters, MediaType mediaType, byte[] content,
@@ -200,9 +200,13 @@ class FamilySearchHttp {
 	}
 
 	private Written send(RestClient.RequestHeadersSpec<?> request, String token, String subject) {
+		return send(request, token, FS_JSON, subject);
+	}
+
+	private Written send(RestClient.RequestHeadersSpec<?> request, String token, String accept, String subject) {
 		try {
 			return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-				.header(HttpHeaders.ACCEPT, FS_JSON)
+				.header(HttpHeaders.ACCEPT, accept)
 				.exchange((sent, response) -> {
 					check(response.getStatusCode(), response.getHeaders(), subject, true);
 					return new Written(response.getHeaders().getFirst("X-Entity-Id"),

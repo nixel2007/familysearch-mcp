@@ -209,6 +209,7 @@ class MergeTests {
 					+ "m-2_0_0/undomerge"))
 			.andExpect(method(HttpMethod.PUT))
 			.andExpect(header(HttpHeaders.CONTENT_TYPE, "application/json"))
+			.andExpect(header(HttpHeaders.ACCEPT, "application/json"))
 			.andExpect(content().json("{\"reason\": \"Проверка сервера\"}", JsonCompareMode.STRICT));
 	}
 
