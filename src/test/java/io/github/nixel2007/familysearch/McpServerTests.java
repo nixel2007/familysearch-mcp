@@ -53,8 +53,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = { "app.public-url=http://localhost", "app.owner-name=owner",
-		"app.owner-password=test-owner-password-123", "app.client-secret=test-client-secret-1234567890",
+@SpringBootTest(properties = { "app.public-url=http://localhost", "app.allowed-emails=owner@gmail.com",
+		"GOOGLE_CLIENT_ID=test-google-client", "GOOGLE_CLIENT_SECRET=test-google-secret", "app.client-secret=test-client-secret-1234567890",
 		"app.data-dir=${java.io.tmpdir}/familysearch-mcp-test-${random.uuid}" })
 @AutoConfigureMockMvc
 class McpServerTests {
@@ -112,7 +112,7 @@ class McpServerTests {
 
 	@Test
 	void codeIsNeverSentToForeignRedirect() throws Exception {
-		this.mvc.perform(get(authorizeUri("https://evil.example/callback")).with(user("owner")))
+		this.mvc.perform(get(authorizeUri("https://evil.example/callback")).with(user("owner@gmail.com")))
 			.andExpect(status().isBadRequest());
 	}
 
@@ -201,21 +201,21 @@ class McpServerTests {
 	void sessionPageRequiresOwnerAndOffersUserscript()throws Exception {
 		this.mvc.perform(get("/session").accept(MediaType.TEXT_HTML))
 			.andExpect(status().is3xxRedirection())
-			.andExpect(redirectedUrl("/login"));
-		this.mvc.perform(get("/session").with(user("owner")))
+			.andExpect(redirectedUrl("/oauth2/authorization/google"));
+		this.mvc.perform(get("/session").with(user("owner@gmail.com")))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("==UserScript==")))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))))
 			.andExpect(content().string(not(containsString("test-client-secret"))))
-			.andExpect(content().string(not(containsString("test-owner-password"))))
+			.andExpect(content().string(not(containsString("test-google-secret"))))
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
 	}
 
 	@Test
 	void sessionFormAcceptsTokenOnlyWithCsrf() throws Exception {
 		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
-		this.mvc.perform(post("/session").with(user("owner")).param("token", TOKEN)).andExpect(status().isForbidden());
-		this.mvc.perform(post("/session").with(user("owner")).with(csrf()).param("token", TOKEN))
+		this.mvc.perform(post("/session").with(user("owner@gmail.com")).param("token", TOKEN)).andExpect(status().isForbidden());
+		this.mvc.perform(post("/session").with(user("owner@gmail.com")).with(csrf()).param("token", TOKEN))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("nixel2007")))
 			.andExpect(content().string(not(containsString(TOKEN))));
@@ -261,7 +261,7 @@ class McpServerTests {
 	}
 
 	private String sessionPage() throws Exception {
-		return HtmlUtils.htmlUnescape(this.mvc.perform(get("/session").with(user("owner")))
+		return HtmlUtils.htmlUnescape(this.mvc.perform(get("/session").with(user("owner@gmail.com")))
 			.andExpect(header().string("Referrer-Policy", "no-referrer"))
 			.andReturn()
 			.getResponse()
@@ -269,7 +269,7 @@ class McpServerTests {
 	}
 
 	private String uploadKey() throws Exception {
-		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})").matcher(sessionPage());
+		Matcher key = Pattern.compile("KEY = '([A-Za-z0-9_-]{40,})'").matcher(sessionPage());
 		assertThat(key.find()).as("upload key in the userscript").isTrue();
 		return key.group(1);
 	}
@@ -284,7 +284,7 @@ class McpServerTests {
 	}
 
 	private String authorize() throws Exception {
-		String location = this.mvc.perform(get(authorizeUri(CALLBACK)).with(user("owner")))
+		String location = this.mvc.perform(get(authorizeUri(CALLBACK)).with(user("owner@gmail.com")))
 			.andExpect(status().is3xxRedirection())
 			.andReturn()
 			.getResponse()

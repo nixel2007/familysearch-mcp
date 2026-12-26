@@ -14,38 +14,42 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class UploadLinksTests {
 
+	private static final String EMAIL = "anna@gmail.com";
+
 	private static final Memory MEMORY = new Memory("TEST-AAA", "Скан", null, null);
 
 	private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-26T12:00:00Z"));
 
 	private final UploadLinks links = new UploadLinks((InstantSource) this.now::get);
 
-	@Test
-	void linkWorksOnce() {
-		String key = this.links.create(MEMORY);
+	private String use(String key) {
+		return this.links.use(key, (email, memory) -> email + " " + memory.title());
+	}
 
-		assertThat(this.links.<String>use(key, Memory::title)).isEqualTo("Скан");
-		assertThatExceptionOfType(UnknownUploadLinkException.class)
-			.isThrownBy(() -> this.links.use(key, Memory::title));
+	@Test
+	void linkWorksOnceForWhoeverAskedForIt() {
+		String key = this.links.create(EMAIL, MEMORY);
+
+		assertThat(use(key)).isEqualTo("anna@gmail.com Скан");
+		assertThatExceptionOfType(UnknownUploadLinkException.class).isThrownBy(() -> use(key));
 	}
 
 	@Test
 	void failedUploadKeepsLink() {
-		String key = this.links.create(MEMORY);
+		String key = this.links.create(EMAIL, MEMORY);
 
-		assertThatIllegalStateException().isThrownBy(() -> this.links.use(key, (memory) -> {
+		assertThatIllegalStateException().isThrownBy(() -> this.links.use(key, (email, memory) -> {
 			throw new IllegalStateException();
 		}));
-		assertThat(this.links.<String>use(key, Memory::title)).isEqualTo("Скан");
+		assertThat(use(key)).isEqualTo("anna@gmail.com Скан");
 	}
 
 	@Test
 	void linkExpires() {
-		String key = this.links.create(MEMORY);
+		String key = this.links.create(EMAIL, MEMORY);
 		this.now.updateAndGet((instant) -> instant.plus(UploadLinks.LIFETIME).plus(Duration.ofSeconds(1)));
 
-		assertThatExceptionOfType(UnknownUploadLinkException.class)
-			.isThrownBy(() -> this.links.use(key, Memory::title));
+		assertThatExceptionOfType(UnknownUploadLinkException.class).isThrownBy(() -> use(key));
 	}
 
 }

@@ -1,36 +1,59 @@
 package io.github.nixel2007.familysearch.config;
 
+import io.github.nixel2007.familysearch.session.UploadKeys;
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import static org.springaicommunity.mcp.security.authorizationserver.config.McpAuthorizationServerConfigurer.mcpAuthorizationServer;
 import static org.springaicommunity.mcp.security.server.config.McpServerOAuth2Configurer.mcpServerOAuth2;
-import static org.springframework.security.config.Customizer.withDefaults;
 
 /**
- * The authorization server and the MCP server it protects live in one application. The
- * OAuth client is predefined and dynamic registration is off: the server has one user.
+ * The authorization server and the MCP server it protects live in one application. People
+ * sign in with Google, and only those on the list get in. The OAuth client is predefined
+ * and dynamic registration is off.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
+
+	private static final String SIGN_IN = "/oauth2/authorization";
+
+	private static final String GOOGLE_SIGN_IN = SIGN_IN + "/google";
 
 	@Bean
 	@Order(1)
@@ -41,7 +64,7 @@ class SecurityConfiguration {
 				mcp.authorizationServer((server) -> http.securityMatcher(server.getEndpointsMatcher()));
 			})
 			.exceptionHandling((exceptions) -> exceptions.defaultAuthenticationEntryPointFor(
-					new LoginUrlAuthenticationEntryPoint("/login"),
+					new LoginUrlAuthenticationEntryPoint(GOOGLE_SIGN_IN),
 					new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
 			.build();
 	}
@@ -54,7 +77,7 @@ class SecurityConfiguration {
 			.with(mcpServerOAuth2(), (mcp) -> {
 				mcp.authorizationServer(properties.publicUrl());
 				mcp.resourceName("FamilySearch");
-				mcp.jwtDecoder(jwtDecoder);
+				mcp.jwtDecoder(onlyAllowed(jwtDecoder, properties));
 				mcp.validateAudienceClaim(true);
 			})
 			.csrf(AbstractHttpConfigurer::disable)
@@ -63,20 +86,46 @@ class SecurityConfiguration {
 	}
 
 	/**
-	 * The userscript has no login, only a key that allows nothing but this request.
+	 * Tokens live longer than the list may stay the same, so the list is checked on every
+	 * request and not only at sign-in.
+	 */
+	private static JwtDecoder onlyAllowed(JwtDecoder decoder, AppProperties properties) {
+		return (token) -> {
+			Jwt jwt = decoder.decode(token);
+			if (!properties.isAllowed(jwt.getSubject())) {
+				throw new BadJwtException("This account is not allowed on this server");
+			}
+			return jwt;
+		};
+	}
+
+	/**
+	 * The userscript has no login, only a key that allows nothing but this request and
+	 * tells whose session it is.
 	 */
 	@Bean
 	@Order(3)
-	SecurityFilterChain sessionUpload(HttpSecurity http, AppProperties properties) {
+	SecurityFilterChain sessionUpload(HttpSecurity http, UploadKeys keys) {
+		AuthenticationManager byKey = (request) -> keys.owner(request.getName())
+			.map((email) -> new PreAuthenticatedAuthenticationToken(email, null, AuthorityUtils.NO_AUTHORITIES))
+			.orElseThrow(() -> new BadCredentialsException("Unknown upload key"));
+		AuthenticationFilter filter = new AuthenticationFilter(byKey, SecurityConfiguration::uploadKey);
+		filter.setSuccessHandler((request, response, authentication) -> {
+			// The request goes on to the controller
+		});
 		return http.securityMatcher("/api/session")
-			.authorizeHttpRequests((requests) -> requests.anyRequest()
-				.access((authentication, context) -> new AuthorizationDecision(
-						properties.isUploadKey(context.getRequest().getHeader("X-Upload-Key")))))
+			.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
+			.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
 			.exceptionHandling((exceptions) -> exceptions
 				.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 			.csrf(AbstractHttpConfigurer::disable)
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.build();
+	}
+
+	private static Authentication uploadKey(HttpServletRequest request) {
+		String key = request.getHeader("X-Upload-Key");
+		return (key != null) ? new PreAuthenticatedAuthenticationToken(key, null) : null;
 	}
 
 	/**
@@ -94,28 +143,48 @@ class SecurityConfiguration {
 
 	@Bean
 	@Order(5)
-	SecurityFilterChain ownerPages(HttpSecurity http) {
+	SecurityFilterChain pages(HttpSecurity http, AppProperties properties, ClientRegistrationRepository clients) {
 		return http.authorizeHttpRequests((requests) -> requests
-			.requestMatchers("/actuator/health", "/favicon.ico", "/icon.svg", "/icon-192.png")
+			.requestMatchers("/actuator/health", "/favicon.ico", "/icon.svg", "/icon-192.png",
+					SignInPagesConfiguration.REFUSED)
 			.permitAll()
 			.anyRequest()
-			.authenticated())
-			.formLogin(withDefaults())
+			.access((authentication, context) -> new AuthorizationDecision(
+					properties.isAllowed(authentication.get().getName()))))
+			.oauth2Login((login) -> login
+				// Google is the only way in, so there is no page to choose from
+				.loginPage(GOOGLE_SIGN_IN)
+				.failureUrl(SignInPagesConfiguration.REFUSED)
+				.authorizationEndpoint((endpoint) -> endpoint.authorizationRequestResolver(accountChoice(clients)))
+				.userInfoEndpoint((endpoint) -> endpoint.oidcUserService(allowedGoogleUsers(properties))))
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
 			.build();
 	}
 
-	@Bean
-	PasswordEncoder passwordEncoder() {
-		return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+	/**
+	 * Without the choice Google silently picks the current account, and whoever was turned
+	 * away with the wrong one could not switch.
+	 */
+	private static OAuth2AuthorizationRequestResolver accountChoice(ClientRegistrationRepository clients) {
+		DefaultOAuth2AuthorizationRequestResolver resolver = new DefaultOAuth2AuthorizationRequestResolver(clients,
+				SIGN_IN);
+		resolver.setAuthorizationRequestCustomizer((request) -> request
+			.additionalParameters((parameters) -> parameters.put("prompt", "select_account")));
+		return resolver;
 	}
 
-	@Bean
-	UserDetailsService owner(AppProperties properties, PasswordEncoder passwordEncoder) {
-		return new InMemoryUserDetailsManager(User.withUsername(properties.ownerName())
-			.password(passwordEncoder.encode(properties.ownerPassword()))
-			.roles("OWNER")
-			.build());
+	/**
+	 * The ID token already has the address, so there is no need to ask Google for more.
+	 */
+	private static OAuth2UserService<OidcUserRequest, OidcUser> allowedGoogleUsers(AppProperties properties) {
+		return (request) -> {
+			OidcIdToken token = request.getIdToken();
+			if (!Boolean.TRUE.equals(token.getEmailVerified()) || !properties.isAllowed(token.getEmail())) {
+				throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED),
+						"This Google account is not allowed on this server.");
+			}
+			return new DefaultOidcUser(AuthorityUtils.NO_AUTHORITIES, token, StandardClaimNames.EMAIL);
+		};
 	}
 
 }

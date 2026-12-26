@@ -2,47 +2,50 @@ package io.github.nixel2007.familysearch.config;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 
 /**
  * Server settings. Secrets come from environment variables; if they are missing or too
  * short, the server does not start.
+ *
+ * @param allowedEmails Google accounts that may sign in; nobody else can
  */
 @ConfigurationProperties("app")
-public record AppProperties(String publicUrl, String ownerName, String ownerPassword, String clientSecret,
-		String dataDir) {
+public record AppProperties(String publicUrl, Set<String> allowedEmails, String clientSecret, String dataDir) {
+
+	private static final int MAX_EMAIL_LENGTH = 80;
 
 	public AppProperties {
 		Assert.hasText(dataDir, "APP_DATA_DIR is not set");
 		Assert.hasText(publicUrl, "APP_PUBLIC_URL is not set");
-		Assert.hasText(ownerName, "APP_OWNER_NAME is not set");
-		Assert.isTrue(ownerPassword != null && ownerPassword.length() >= 16,
-				"APP_OWNER_PASSWORD must be at least 16 characters long");
+		Assert.isTrue(!CollectionUtils.isEmpty(allowedEmails), "APP_ALLOWED_EMAILS is not set");
+		allowedEmails = allowedEmails.stream().map(AppProperties::normalize).collect(Collectors.toUnmodifiableSet());
+		Assert.isTrue(allowedEmails.stream().allMatch(AppProperties::isEmail),
+				"APP_ALLOWED_EMAILS must be a comma-separated list of email addresses");
 		Assert.isTrue(clientSecret != null && clientSecret.length() >= 24,
 				"APP_CLIENT_SECRET must be at least 24 characters long");
 	}
 
-	/**
-	 * The userscript key: it only allows replacing the FamilySearch token and does not
-	 * reveal the secret it is derived from.
-	 */
-	public String uploadKey() {
-		return deriveKey("session-upload");
+	public static String normalize(String email) {
+		return email.strip().toLowerCase(Locale.ROOT);
 	}
 
-	/**
-	 * Compares in constant time, so that response times give no hint about the key.
-	 */
-	public boolean isUploadKey(String candidate) {
-		return candidate != null && MessageDigest.isEqual(candidate.getBytes(StandardCharsets.UTF_8),
-				uploadKey().getBytes(StandardCharsets.UTF_8));
+	private static boolean isEmail(String value) {
+		return value.length() <= MAX_EMAIL_LENGTH && value.matches("[^@\\s]+@[^@\\s]+");
+	}
+
+	public boolean isAllowed(String email) {
+		return email != null && this.allowedEmails.contains(normalize(email));
 	}
 
 	/**

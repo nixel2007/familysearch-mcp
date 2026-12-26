@@ -42,16 +42,16 @@ class RestartTests {
 	@Test
 	void familySearchTokenSurvivesRestartAndIsNotReadableOnDisk() throws IOException {
 		try (ConfigurableApplicationContext first = start(SECRET)) {
-			first.getBean(SecretStore.class).save("familysearch-token", TOKEN);
+			first.getBean(SecretStore.class).save("familysearch-token:owner@gmail.com", TOKEN);
 		}
 		assertThat(filesOnDisk()).isNotEmpty().noneMatch((content) -> content.contains(TOKEN));
 		try (ConfigurableApplicationContext second = start(SECRET)) {
 			SecretStore store = second.getBean(SecretStore.class);
-			assertThat(store.find("familysearch-token")).contains(TOKEN);
-			store.save("familysearch-token", TOKEN + "2");
-			assertThat(store.find("familysearch-token")).contains(TOKEN + "2");
-			store.delete("familysearch-token");
-			assertThat(store.find("familysearch-token")).isEmpty();
+			assertThat(store.find("familysearch-token:owner@gmail.com")).contains(TOKEN);
+			store.save("familysearch-token:owner@gmail.com", TOKEN + "2");
+			assertThat(store.find("familysearch-token:owner@gmail.com")).contains(TOKEN + "2");
+			store.delete("familysearch-token:owner@gmail.com");
+			assertThat(store.find("familysearch-token:owner@gmail.com")).isEmpty();
 		}
 	}
 
@@ -93,10 +93,10 @@ class RestartTests {
 	@Test
 	void newClientSecretStartsWithEmptyStore() {
 		try (ConfigurableApplicationContext first = start(SECRET)) {
-			first.getBean(SecretStore.class).save("familysearch-token", TOKEN);
+			first.getBean(SecretStore.class).save("familysearch-token:owner@gmail.com", TOKEN);
 		}
 		try (ConfigurableApplicationContext second = start(SECRET + "-rotated")) {
-			assertThat(second.getBean(SecretStore.class).find("familysearch-token")).isEmpty();
+			assertThat(second.getBean(SecretStore.class).find("familysearch-token:owner@gmail.com")).isEmpty();
 		}
 	}
 
@@ -107,7 +107,8 @@ class RestartTests {
 
 	private ConfigurableApplicationContext start(String clientSecret) {
 		return new SpringApplicationBuilder(FamilysearchMcpApplication.class).run("--server.port=0",
-				"--app.public-url=http://localhost", "--app.owner-password=test-owner-password-123",
+				"--app.public-url=http://localhost", "--app.allowed-emails=owner@gmail.com",
+				"--GOOGLE_CLIENT_ID=test-google-client", "--GOOGLE_CLIENT_SECRET=test-google-secret",
 				"--app.client-secret=" + clientSecret, "--app.data-dir=" + this.dataDir);
 	}
 

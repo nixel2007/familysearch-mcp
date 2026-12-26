@@ -22,7 +22,7 @@ class ServerInfoConfiguration {
 			+ "sources and notes, and search people, places and historical records.";
 
 	private static final String INSTRUCTIONS = """
-			This server works with FamilySearch on behalf of the session owner.
+			This server works with FamilySearch on behalf of the signed-in user, in their own account.
 
 			Searching. search_tree finds people in the shared tree, search_records finds indexed records (church \
 			books, censuses, revision lists), search_places finds places. Fewer conditions give a wider search: if \
@@ -46,8 +46,8 @@ class ServerInfoConfiguration {
 			create_upload_link gives a link to send a scan or photo to, add_story attaches a text. Memories are \
 			public.
 
-			Keep names, dates and places in the language of the source. If the session has expired, the owner needs \
-			to open FamilySearch in a browser or use this server's /session page.
+			Keep names, dates and places in the language of the source. If there is no session or it has \
+			expired, the user needs to open FamilySearch in a browser or use this server's /session page.
 			""";
 
 	@Bean
