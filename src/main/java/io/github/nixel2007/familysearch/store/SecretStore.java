@@ -3,7 +3,7 @@ package io.github.nixel2007.familysearch.store;
 import java.util.Optional;
 
 /**
- * Секреты сервера, которые должны пережить перезапуск.
+ * Server secrets that must survive a restart.
  */
 public interface SecretStore {
 

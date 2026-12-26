@@ -30,7 +30,7 @@ class FamilySearchConfiguration {
 	}
 
 	private static RestClient restClient() {
-		// Редиректы не проходим: 301 означает, что человека объединили с другим.
+		// Redirects are not followed: a 301 means the person was merged into another one
 		HttpClient httpClient = HttpClient.newBuilder()
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.connectTimeout(Duration.ofSeconds(10))

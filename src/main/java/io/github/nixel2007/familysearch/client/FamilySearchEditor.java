@@ -20,8 +20,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * Правка дерева FamilySearch. У каждой правки есть причина: она попадает в историю
- * изменений карточки.
+ * Edits the FamilySearch tree. Every edit has a reason, which goes into the change
+ * history of the profile.
  */
 public class FamilySearchEditor {
 
@@ -52,9 +52,7 @@ public class FamilySearchEditor {
 
 	public Result createPerson(String token, NewPerson person, String reason) {
 		requireReason(reason);
-		if (!StringUtils.hasText(person.given()) && !StringUtils.hasText(person.surname())) {
-			throw new IllegalArgumentException("Укажите имя или фамилию.");
-		}
+		requireName(person.given(), person.surname());
 		List<Object> facts = new ArrayList<>();
 		if (person.birth() != null) {
 			facts.add(fact(null, GEDCOMX + "Birth", person.birth()));
@@ -71,14 +69,14 @@ public class FamilySearchEditor {
 		}
 		body.put("attribution", attribution(reason));
 		Written written = this.http.post(token, TREE + "/persons", Map.of("persons", List.of(body)),
-				"создание человека");
-		return new Result("Человек создан", written.id(), null);
+				"creating a person");
+		return new Result("Person created", written.id(), null);
 	}
 
 	public Result deletePerson(String token, String personId, String reason) {
 		requireReason(reason);
-		this.http.delete(token, person(personId), reason, "удаление " + personId);
-		return new Result("Человек удалён из дерева", personId, null);
+		this.http.delete(token, person(personId), reason, "deleting " + personId);
+		return new Result("Person deleted from the tree", personId, null);
 	}
 
 	public Result saveFact(String token, String personId, String factId, Fact fact, String reason) {
@@ -93,42 +91,42 @@ public class FamilySearchEditor {
 	private Result saveFact(String token, String path, String kind, String ownerId, String factId, Fact fact,
 			String reason) {
 		requireReason(reason);
-		String subject = "факт у " + ownerId;
+		String subject = "fact of " + ownerId;
 		String before = null;
 		String type = (fact.type() != null) ? factType(fact.type()) : null;
 		Fact merged = fact;
 		if (factId != null) {
 			JsonNode old = conclusion(this.http.get(token, path, subject).path(kind).path(0), "facts", factId);
 			if (old == null) {
-				throw FamilySearchHttp.notFound("факт " + factId + " у " + ownerId);
+				throw FamilySearchHttp.notFound("fact " + factId + " of " + ownerId);
 			}
 			before = Gedcomx.describe(old);
 			type = (type != null) ? type : old.path("type").asString();
 			merged = merge(old, fact);
 		}
 		if (type == null) {
-			throw new IllegalArgumentException("Укажите тип факта, например Birth, Residence или «Сословие».");
+			throw new IllegalArgumentException("Give the fact type, such as Birth, Residence or a custom name.");
 		}
 		Map<String, Object> body = fact(factId, type, merged);
 		if (body.size() == ((factId != null) ? 2 : 1)) {
-			throw new IllegalArgumentException("У факта должны быть дата, место или значение.");
+			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
 		}
 		body.put("attribution", attribution(reason));
 		Written written = this.http.post(token, path, owner(kind, ownerId, "facts", List.of(body)), subject);
-		return (factId != null) ? new Result("Факт изменён", factId, before)
-				: new Result("Факт добавлен", written.id(), null);
+		return (factId != null) ? new Result("Fact changed", factId, before)
+				: new Result("Fact added", written.id(), null);
 	}
 
 	public Result saveName(String token, String personId, String nameId, Name name, String reason) {
 		requireReason(reason);
 		String path = person(personId);
-		String subject = "имя у " + personId;
+		String subject = "name of " + personId;
 		String before = null;
 		Name merged = new Name(nameType(name.type()), name.given(), name.surname(), name.preferred());
 		if (nameId != null) {
 			JsonNode old = conclusion(this.http.get(token, path, subject).path("persons").path(0), "names", nameId);
 			if (old == null) {
-				throw FamilySearchHttp.notFound("имя " + nameId + " у " + personId);
+				throw FamilySearchHttp.notFound("name " + nameId + " of " + personId);
 			}
 			before = Gedcomx.describe(old);
 			PersonView.NameView current = Gedcomx.name(old);
@@ -137,27 +135,25 @@ public class FamilySearchEditor {
 					(name.surname() != null) ? name.surname() : current.surname(),
 					(name.preferred() != null) ? name.preferred() : Boolean.valueOf(current.preferred()));
 		}
-		if (!StringUtils.hasText(merged.given()) && !StringUtils.hasText(merged.surname())) {
-			throw new IllegalArgumentException("Укажите имя или фамилию.");
-		}
+		requireName(merged.given(), merged.surname());
 		Map<String, Object> body = name(nameId, merged);
 		body.put("attribution", attribution(reason));
 		Written written = this.http.post(token, path, owner("persons", personId, "names", List.of(body)), subject);
-		return (nameId != null) ? new Result("Имя изменено", nameId, before)
-				: new Result("Имя добавлено", written.id(), null);
+		return (nameId != null) ? new Result("Name changed", nameId, before)
+				: new Result("Name added", written.id(), null);
 	}
 
 	public Result setSex(String token, String personId, String sex, String reason) {
 		requireReason(reason);
 		this.http.post(token, person(personId), owner("persons", personId, "gender",
-				Map.of("type", sexType(sex), "attribution", attribution(reason))), "пол у " + personId);
-		return new Result("Пол изменён", personId, null);
+				Map.of("type", sexType(sex), "attribution", attribution(reason))), "sex of " + personId);
+		return new Result("Sex changed", personId, null);
 	}
 
 	public Result deleteConclusion(String token, String personId, String conclusionId, String reason) {
 		requireReason(reason);
 		String path = person(personId);
-		String subject = "факт или имя " + conclusionId + " у " + personId;
+		String subject = "fact or name " + conclusionId + " of " + personId;
 		JsonNode person = this.http.get(token, path, subject).path("persons").path(0);
 		JsonNode old = conclusion(person, "facts", conclusionId);
 		if (old == null) {
@@ -168,14 +164,14 @@ public class FamilySearchEditor {
 		}
 		this.http.delete(token, path + "/conclusions/" + FamilySearchHttp.requireInnerId(conclusionId), reason,
 				subject);
-		return new Result("Удалено", conclusionId, Gedcomx.describe(old));
+		return new Result("Deleted", conclusionId, Gedcomx.describe(old));
 	}
 
 	public Result linkParents(String token, String childId, String parent1Id, String parent1Type, String parent2Id,
 			String parent2Type, String reason) {
 		requireReason(reason);
 		if (parent1Id == null && parent2Id == null) {
-			throw new IllegalArgumentException("Укажите хотя бы одного родителя.");
+			throw new IllegalArgumentException("Give at least one parent.");
 		}
 		Map<String, Object> body = new LinkedHashMap<>();
 		putParent(body, "parent1", parent1Id, parent1Type);
@@ -183,8 +179,8 @@ public class FamilySearchEditor {
 		body.put("child", reference(childId));
 		body.put("attribution", attribution(reason));
 		Written written = this.http.post(token, TREE + "/relationships",
-				Map.of("childAndParentsRelationships", List.of(body)), "связь с родителями у " + childId);
-		return new Result("Родители привязаны", written.id(), null);
+				Map.of("childAndParentsRelationships", List.of(body)), "linking parents of " + childId);
+		return new Result("Parents linked", written.id(), null);
 	}
 
 	public Result linkSpouses(String token, String person1Id, String person2Id, Fact marriage, String reason) {
@@ -198,45 +194,45 @@ public class FamilySearchEditor {
 		}
 		body.put("attribution", attribution(reason));
 		Written written = this.http.post(token, TREE + "/relationships", Map.of("relationships", List.of(body)),
-				"брак " + person1Id + " и " + person2Id);
-		return new Result("Супруги связаны", written.id(), null);
+				"linking spouses " + person1Id + " and " + person2Id);
+		return new Result("Spouses linked", written.id(), null);
 	}
 
 	public Result deleteRelationship(String token, String kind, String relationshipId, String reason) {
 		requireReason(reason);
-		this.http.delete(token, relationship(kind, relationshipId), reason, "связь " + relationshipId);
-		return new Result("Связь удалена, сами люди остались", relationshipId, null);
+		this.http.delete(token, relationship(kind, relationshipId), reason, "relationship " + relationshipId);
+		return new Result("Relationship deleted, the people stay", relationshipId, null);
 	}
 
 	public Result addSource(String token, String personId, Source source, String reason) {
 		requireReason(reason);
 		String path = person(personId);
 		if (!StringUtils.hasText(source.title())) {
-			throw new IllegalArgumentException("Укажите название источника.");
+			throw new IllegalArgumentException("Give the source title.");
 		}
 		Written created = this.http.post(token, SOURCES,
-				Map.of("sourceDescriptions", List.of(source(null, source, reason))), "создание источника");
+				Map.of("sourceDescriptions", List.of(source(null, source, reason))), "creating a source");
 		if (created.id() == null) {
 			throw new FamilySearchException(FamilySearchException.Reason.UPSTREAM,
-					"FamilySearch создал источник, но не назвал его id, поэтому к человеку он не прикреплён.");
+					"FamilySearch created the source but gave no id, so it is not attached to the person.");
 		}
 		try {
 			this.http.post(token, path, owner("persons", personId, "sources",
 					List.of(Map.of("description", API + SOURCES + "/" + created.id(), "attribution",
 							attribution(reason)))),
-					"источник у " + personId);
+					"source of " + personId);
 		}
 		catch (FamilySearchException ex) {
 			throw new FamilySearchException(ex.reason(),
-					"Источник " + created.id() + " создан, но не прикреплён. " + ex.getMessage());
+					"Source " + created.id() + " was created but not attached. " + ex.getMessage());
 		}
-		return new Result("Источник создан и прикреплён", created.id(), null);
+		return new Result("Source created and attached", created.id(), null);
 	}
 
 	public Result saveSource(String token, String descriptionId, Source source, String reason) {
 		requireReason(reason);
 		String path = SOURCES + "/" + FamilySearchHttp.requireId(descriptionId);
-		String subject = "источник " + descriptionId;
+		String subject = "source " + descriptionId;
 		JsonNode old = this.http.get(token, path, subject).path("sourceDescriptions").path(0);
 		if (old.isMissingNode()) {
 			throw FamilySearchHttp.notFound(subject);
@@ -248,15 +244,15 @@ public class FamilySearchEditor {
 				(source.note() != null) ? source.note() : current.note());
 		this.http.post(token, path, Map.of("sourceDescriptions", List.of(source(descriptionId, merged, reason))),
 				subject);
-		return new Result("Источник изменён", descriptionId, current.toString());
+		return new Result("Source changed", descriptionId, current.toString());
 	}
 
 	public Result detachSource(String token, String personId, String referenceId, String reason) {
 		requireReason(reason);
 		this.http.delete(token,
 				person(personId) + "/source-references/" + FamilySearchHttp.requireInnerId(referenceId), reason,
-				"источник у " + personId);
-		return new Result("Источник откреплён, но не удалён", referenceId, null);
+				"source of " + personId);
+		return new Result("Source detached but not deleted", referenceId, null);
 	}
 
 	public Result saveNote(String token, String personId, String noteId, String subject, String text, String reason) {
@@ -271,23 +267,23 @@ public class FamilySearchEditor {
 		note.put("text", text);
 		note.put("attribution", attribution(reason));
 		Written written = this.http.post(token, path, owner("persons", personId, "notes", List.of(note)),
-				"заметка у " + personId);
-		return (noteId != null) ? new Result("Заметка изменена", noteId, null)
-				: new Result("Заметка добавлена", written.id(), null);
+				"note of " + personId);
+		return (noteId != null) ? new Result("Note changed", noteId, null)
+				: new Result("Note added", written.id(), null);
 	}
 
 	public Result deleteNote(String token, String personId, String noteId, String reason) {
 		requireReason(reason);
 		this.http.delete(token, person(personId) + "/notes/" + FamilySearchHttp.requireInnerId(noteId), reason,
-				"заметка у " + personId);
-		return new Result("Заметка удалена", noteId, null);
+				"note of " + personId);
+		return new Result("Note deleted", noteId, null);
 	}
 
 	private static Fact merge(JsonNode old, Fact change) {
 		String date = (change.date() != null) ? change.date() : Gedcomx.text(old.path("date").path("original"));
 		String formal = change.dateFormal();
 		if (formal == null && change.date() == null) {
-			// Дату не меняли, значит, и её формальная запись остаётся верной
+			// The date is unchanged, so its formal form still holds
 			formal = Gedcomx.text(old.path("date").path("formal"));
 		}
 		return new Fact(null, date, formal,
@@ -392,7 +388,7 @@ public class FamilySearchEditor {
 			case "couple" -> "/couple-relationships/";
 			case "parents" -> "/child-and-parents-relationships/";
 			default -> throw new IllegalArgumentException(
-					"Вид связи: couple (супруги) или parents (ребёнок и родители).");
+					"Relationship kind must be couple (spouses) or parents (a child and parents).");
 		};
 		return TREE + path + FamilySearchHttp.requireId(id);
 	}
@@ -421,7 +417,7 @@ public class FamilySearchEditor {
 	private static String sexType(String sex) {
 		return switch (String.valueOf(sex)) {
 			case "Male", "Female", "Unknown" -> GEDCOMX + sex;
-			default -> throw new IllegalArgumentException("Пол: Male, Female или Unknown.");
+			default -> throw new IllegalArgumentException("Sex must be Male, Female or Unknown.");
 		};
 	}
 
@@ -431,9 +427,15 @@ public class FamilySearchEditor {
 		}
 	}
 
+	private static void requireName(String given, String surname) {
+		if (!StringUtils.hasText(given) && !StringUtils.hasText(surname)) {
+			throw new IllegalArgumentException("Give a given name or a surname.");
+		}
+	}
+
 	private static void requireReason(String reason) {
 		if (!StringUtils.hasText(reason)) {
-			throw new IllegalArgumentException("Укажите причину: она попадёт в историю изменений FamilySearch.");
+			throw new IllegalArgumentException("Give a reason: it goes into the FamilySearch change history.");
 		}
 	}
 

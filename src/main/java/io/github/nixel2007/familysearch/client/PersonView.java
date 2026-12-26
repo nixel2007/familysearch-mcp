@@ -3,20 +3,20 @@ package io.github.nixel2007.familysearch.client;
 import java.util.List;
 
 /**
- * Человек из общего дерева FamilySearch в виде, удобном для модели.
+ * A person from the shared FamilySearch tree in a form that suits the model.
  */
 public record PersonView(String id, String name, String gender, boolean living, String lifespan,
 		List<NameView> names, List<FactView> facts, String url) {
 
 	/**
-	 * Имя. {@code id} нужен, чтобы потом это имя изменить или удалить.
+	 * A name. The {@code id} is needed to change or delete it later.
 	 */
 	public record NameView(String id, String type, String given, String surname, String fullText,
 			boolean preferred) {
 	}
 
 	/**
-	 * Факт. {@code id} нужен, чтобы потом этот факт изменить или удалить.
+	 * A fact. The {@code id} is needed to change or delete it later.
 	 */
 	public record FactView(String id, String type, String value, String date, String place) {
 	}

@@ -1,8 +1,8 @@
 package io.github.nixel2007.familysearch.client;
 
 /**
- * Что передаётся на запись и что возвращается после неё. При изменении существующего
- * {@code null} оставляет поле как было, а пустая строка его очищает.
+ * What an edit takes and what it returns. When changing something that exists,
+ * {@code null} leaves a field as it was and an empty string clears it.
  */
 public final class EditView {
 
@@ -10,7 +10,7 @@ public final class EditView {
 	}
 
 	/**
-	 * {@code dateFormal} — дата в формате GEDCOM X, например {@code +1910-02-06}.
+	 * {@code dateFormal} is a date in GEDCOM X format, such as {@code +1910-02-06}.
 	 */
 	public record Fact(String type, String date, String dateFormal, String place, String value) {
 	}
@@ -25,7 +25,7 @@ public final class EditView {
 	}
 
 	/**
-	 * {@code before} — прежнее содержимое, чтобы правку можно было вернуть.
+	 * {@code before} is the previous content, so that the edit can be undone.
 	 */
 	public record Result(String done, String id, String before) {
 	}

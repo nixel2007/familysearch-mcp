@@ -22,8 +22,8 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
 /**
- * Состояние, которое должно пережить перезапуск: токен FamilySearch, ключ подписи и
- * выданные Claude авторизации.
+ * State that must survive a restart: the FamilySearch token, the signing key and the
+ * authorizations issued to Claude.
  */
 @Configuration(proxyBeanMethods = false)
 class StoreConfiguration {
@@ -31,8 +31,9 @@ class StoreConfiguration {
 	private static final String SIGNING_KEY = "jwt-signing-key";
 
 	/**
-	 * Файл базы зашифрован ключом из секрета клиента, и этот же секрет задаёт имя файла.
-	 * Поэтому новый секрет начинает с пустой базы и отзывает всё выданное раньше.
+	 * The database file is encrypted with a key derived from the client secret, which also
+	 * determines the file name. A new secret therefore starts with an empty database and
+	 * revokes everything issued before.
 	 */
 	@Bean
 	HikariDataSource dataSource(AppProperties properties) {
@@ -41,7 +42,7 @@ class StoreConfiguration {
 		HikariDataSource dataSource = new HikariDataSource();
 		dataSource.setJdbcUrl("jdbc:h2:file:" + file + ";CIPHER=AES");
 		dataSource.setUsername("app");
-		// H2 ждёт два пароля через пробел: от файла и от пользователя базы
+		// H2 expects two passwords separated by a space: for the file and for the user
 		dataSource.setPassword(properties.deriveKey("store-file") + " " + properties.deriveKey("store-user"));
 		dataSource.setMaximumPoolSize(4);
 		return dataSource;

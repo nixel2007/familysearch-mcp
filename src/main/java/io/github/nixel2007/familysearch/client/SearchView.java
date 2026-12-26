@@ -3,7 +3,7 @@ package io.github.nixel2007.familysearch.client;
 import java.util.List;
 
 /**
- * Запросы поиска и найденное.
+ * Search queries and what they find.
  */
 public final class SearchView {
 
@@ -11,8 +11,8 @@ public final class SearchView {
 	}
 
 	/**
-	 * Условия поиска; пустые поля в запрос не попадают. Имена родителей и супруга — «Имя
-	 * Фамилия».
+	 * Search conditions; empty fields are left out of the request. Parents and spouse are
+	 * written as "Given Surname".
 	 */
 	public record Query(String givenName, String surname, String sex, Integer birthYear, String birthPlace,
 			Integer deathYear, String deathPlace, String father, String mother, String spouse, String collectionId,
@@ -40,7 +40,7 @@ public final class SearchView {
 	}
 
 	/**
-	 * Проиндексированная запись целиком, со всеми названными в ней людьми.
+	 * A whole indexed record with everyone named in it.
 	 */
 	public record RecordView(String id, String title, String collection, String citation, String date, String place,
 			List<RecordPerson> people, String imageUrl, String url) {

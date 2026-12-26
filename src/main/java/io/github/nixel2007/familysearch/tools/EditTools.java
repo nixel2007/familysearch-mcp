@@ -12,19 +12,19 @@ import org.springframework.stereotype.Component;
 @Component
 class EditTools {
 
-	private static final String SHARED = " Дерево общее для всего мира, правку увидят другие.";
+	private static final String SHARED = " The tree is shared worldwide, so others will see this edit.";
 
-	private static final String KEEP = " При изменении не указанные поля остаются как были, пустая строка очищает поле.";
+	private static final String KEEP = " When changing, omitted fields stay as they were and an empty string clears a field.";
 
-	private static final String PERSON_ID = "Id человека, например KWCB-XXX";
+	private static final String PERSON_ID = "Person id, e.g. KWCB-XXX";
 
-	private static final String REASON = "Почему вносится правка, со ссылкой на источник. Попадает в историю изменений";
+	private static final String REASON = "Why the edit is made, citing the source. Shown in the change history";
 
-	private static final String DATE = "Дата как в источнике, например «6 февраля 1910»";
+	private static final String DATE = "Date as written in the source, in its own language";
 
-	private static final String FORMAL = "Та же дата в формате GEDCOM X: +1910-02-06, +1910, A+1910 (около)";
+	private static final String FORMAL = "The same date in GEDCOM X format: +1910-02-06, +1910, A+1910 (about)";
 
-	private static final String PLACE = "Место как в источнике; полное название можно взять из search_places";
+	private static final String PLACE = "Place as written in the source; search_places gives full standard names";
 
 	private final FamilySearchEditor editor;
 
@@ -35,20 +35,20 @@ class EditTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "create_person", title = "Создать человека",
-			description = "Создаёт человека в дереве. Сначала поищите его через search_tree, чтобы не завести "
-					+ "дубль. Живых людей видит только тот, кто их создал." + SHARED,
+	@McpTool(name = "create_person", title = "Create person",
+			description = "Creates a person in the tree. Look them up with search_tree first to avoid a duplicate. "
+					+ "Living people are visible only to whoever created them." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
-	Result createPerson(@McpToolParam(description = "Имя и отчество", required = false) String given,
-			@McpToolParam(description = "Фамилия при рождении", required = false) String surname,
-			@McpToolParam(description = "Male, Female или Unknown", required = true) String sex,
-			@McpToolParam(description = "Жив ли человек", required = true) boolean living,
-			@McpToolParam(description = "Рождение. " + DATE, required = false) String birthDate,
-			@McpToolParam(description = "Рождение. " + FORMAL, required = false) String birthDateFormal,
-			@McpToolParam(description = "Рождение. " + PLACE, required = false) String birthPlace,
-			@McpToolParam(description = "Смерть. " + DATE, required = false) String deathDate,
-			@McpToolParam(description = "Смерть. " + FORMAL, required = false) String deathDateFormal,
-			@McpToolParam(description = "Смерть. " + PLACE, required = false) String deathPlace,
+	Result createPerson(@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
+			@McpToolParam(description = "Birth surname", required = false) String surname,
+			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
+			@McpToolParam(description = "Whether the person is living", required = true) boolean living,
+			@McpToolParam(description = "Birth. " + DATE, required = false) String birthDate,
+			@McpToolParam(description = "Birth. " + FORMAL, required = false) String birthDateFormal,
+			@McpToolParam(description = "Birth. " + PLACE, required = false) String birthPlace,
+			@McpToolParam(description = "Death. " + DATE, required = false) String deathDate,
+			@McpToolParam(description = "Death. " + FORMAL, required = false) String deathDateFormal,
+			@McpToolParam(description = "Death. " + PLACE, required = false) String deathPlace,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.createPerson(this.session.token(),
 				new EditView.NewPerson(given, surname, sex, living, event(birthDate, birthDateFormal, birthPlace),
@@ -56,94 +56,96 @@ class EditTools {
 				reason);
 	}
 
-	@McpTool(name = "delete_person", title = "Удалить человека",
-			description = "Удаляет человека из дерева. Только для карточек, созданных по ошибке: чужих дублей "
-					+ "FamilySearch просит объединять, а не удалять." + SHARED)
+	@McpTool(name = "delete_person", title = "Delete person",
+			description = "Deletes a person from the tree. Only for profiles created by mistake: FamilySearch asks to "
+					+ "merge duplicates rather than delete them." + SHARED)
 	Result deletePerson(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.deletePerson(this.session.token(), personId, reason);
 	}
 
-	@McpTool(name = "save_fact", title = "Добавить или изменить факт",
-			description = "Добавляет факт человеку, а если указан factId — меняет существующий. Биография — тип "
-					+ "LifeSketch, её текст идёт в value." + KEEP + SHARED)
+	@McpTool(name = "save_fact", title = "Add or change fact",
+			description = "Adds a fact to a person, or changes an existing one when factId is given. The biography is "
+					+ "the LifeSketch type, with its text in value." + KEEP + SHARED)
 	Result saveFact(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Id факта из get_person, если его нужно изменить", required = false) String factId,
+			@McpToolParam(description = "Fact id from get_person, to change that fact", required = false) String factId,
 			@McpToolParam(description = "Birth, Death, Burial, Christening, Residence, Occupation, MilitaryService, "
-					+ "Religion, Education, LifeSketch и другие типы GEDCOM X или своё название, например «Сословие». "
-					+ "Для нового факта обязателен", required = false) String type,
+					+ "Religion, Education, LifeSketch, other GEDCOM X types, or a custom name in any language. "
+					+ "Required for a new fact", required = false) String type,
 			@McpToolParam(description = DATE, required = false) String date,
 			@McpToolParam(description = FORMAL, required = false) String dateFormal,
 			@McpToolParam(description = PLACE, required = false) String place,
-			@McpToolParam(description = "Значение: профессия, звание, адрес, текст биографии",
+			@McpToolParam(description = "Value: occupation, rank, address, biography text",
 					required = false) String value,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveFact(this.session.token(), personId, factId,
 				new EditView.Fact(type, date, dateFormal, place, value), reason);
 	}
 
-	@McpTool(name = "save_name", title = "Добавить или изменить имя",
-			description = "Добавляет имя человеку, а если указан nameId — меняет существующее." + KEEP + SHARED)
+	@McpTool(name = "save_name", title = "Add or change name",
+			description = "Adds a name to a person, or changes an existing one when nameId is given." + KEEP + SHARED)
 	Result saveName(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Id имени из get_person, если его нужно изменить", required = false) String nameId,
-			@McpToolParam(description = "BirthName, MarriedName, AlsoKnownAs или Nickname", required = false) String type,
-			@McpToolParam(description = "Имя и отчество", required = false) String given,
-			@McpToolParam(description = "Фамилия", required = false) String surname,
-			@McpToolParam(description = "Основное ли это имя", required = false) Boolean preferred,
+			@McpToolParam(description = "Name id from get_person, to change that name", required = false) String nameId,
+			@McpToolParam(description = "BirthName, MarriedName, AlsoKnownAs or Nickname", required = false) String type,
+			@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
+			@McpToolParam(description = "Surname", required = false) String surname,
+			@McpToolParam(description = "Whether this is the preferred name", required = false) Boolean preferred,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveName(this.session.token(), personId, nameId,
 				new EditView.Name(type, given, surname, preferred), reason);
 	}
 
-	@McpTool(name = "set_sex", title = "Изменить пол", description = "Меняет пол человека." + SHARED)
+	@McpTool(name = "set_sex", title = "Set sex", description = "Changes a person's sex." + SHARED)
 	Result setSex(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Male, Female или Unknown", required = true) String sex,
+			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.setSex(this.session.token(), personId, sex, reason);
 	}
 
-	@McpTool(name = "delete_fact_or_name", title = "Удалить факт или имя",
-			description = "Удаляет факт или имя человека и возвращает, что было удалено." + SHARED)
+	@McpTool(name = "delete_fact_or_name", title = "Delete fact or name",
+			description = "Deletes a fact or a name of a person and returns what was deleted." + SHARED)
 	Result deleteFactOrName(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Id факта или имени из get_person", required = true) String id,
+			@McpToolParam(description = "Fact or name id from get_person", required = true) String id,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.deleteConclusion(this.session.token(), personId, id, reason);
 	}
 
-	@McpTool(name = "link_parents", title = "Привязать родителей",
-			description = "Связывает ребёнка с одним или двумя родителями. Если связь с одним родителем уже есть, "
-					+ "сначала посмотрите get_relatives, чтобы не создать вторую." + SHARED,
+	@McpTool(name = "link_parents", title = "Link parents",
+			description = "Links a child to one or two parents. Check get_relatives first: if the child is already "
+					+ "linked to one of them, this creates a second relationship." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
-	Result linkParents(@McpToolParam(description = "Id ребёнка", required = true) String childId,
-			@McpToolParam(description = "Id отца", required = false) String parent1Id,
-			@McpToolParam(description = "BiologicalParent, AdoptiveParent, StepParent, FosterParent или "
+	Result linkParents(@McpToolParam(description = "Child id", required = true) String childId,
+			@McpToolParam(description = "Father id", required = false) String parent1Id,
+			@McpToolParam(description = "BiologicalParent, AdoptiveParent, StepParent, FosterParent or "
 					+ "GuardianParent", required = false) String parent1Type,
-			@McpToolParam(description = "Id матери", required = false) String parent2Id,
-			@McpToolParam(description = "Вид родства с матерью, как у отца", required = false) String parent2Type,
+			@McpToolParam(description = "Mother id", required = false) String parent2Id,
+			@McpToolParam(description = "Relationship to the mother, same values as for the father",
+					required = false) String parent2Type,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.linkParents(this.session.token(), childId, parent1Id, parent1Type, parent2Id, parent2Type,
 				reason);
 	}
 
-	@McpTool(name = "link_spouses", title = "Связать супругов",
-			description = "Связывает двух людей как супругов, при желании сразу с датой и местом брака." + SHARED,
+	@McpTool(name = "link_spouses", title = "Link spouses",
+			description = "Links two people as a couple, optionally with the marriage date and place." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
-	Result linkSpouses(@McpToolParam(description = "Id первого супруга", required = true) String person1Id,
-			@McpToolParam(description = "Id второго супруга", required = true) String person2Id,
-			@McpToolParam(description = "Брак. " + DATE, required = false) String marriageDate,
-			@McpToolParam(description = "Брак. " + FORMAL, required = false) String marriageDateFormal,
-			@McpToolParam(description = "Брак. " + PLACE, required = false) String marriagePlace,
+	Result linkSpouses(@McpToolParam(description = "First spouse id", required = true) String person1Id,
+			@McpToolParam(description = "Second spouse id", required = true) String person2Id,
+			@McpToolParam(description = "Marriage. " + DATE, required = false) String marriageDate,
+			@McpToolParam(description = "Marriage. " + FORMAL, required = false) String marriageDateFormal,
+			@McpToolParam(description = "Marriage. " + PLACE, required = false) String marriagePlace,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.linkSpouses(this.session.token(), person1Id, person2Id,
 				event(marriageDate, marriageDateFormal, marriagePlace), reason);
 	}
 
-	@McpTool(name = "save_couple_fact", title = "Добавить или изменить факт пары",
-			description = "Добавляет или меняет брак, развод и другие факты пары." + KEEP + SHARED)
+	@McpTool(name = "save_couple_fact", title = "Add or change couple fact",
+			description = "Adds or changes a marriage, divorce or another fact of a couple." + KEEP + SHARED)
 	Result saveCoupleFact(
-			@McpToolParam(description = "Id связи супругов из get_relatives", required = true) String relationshipId,
-			@McpToolParam(description = "Id факта, если его нужно изменить", required = false) String factId,
-			@McpToolParam(description = "Marriage, Divorce, Annulment, CommonLawMarriage. Для нового факта обязателен",
+			@McpToolParam(description = "Couple relationship id from get_relatives",
+					required = true) String relationshipId,
+			@McpToolParam(description = "Fact id, to change that fact", required = false) String factId,
+			@McpToolParam(description = "Marriage, Divorce, Annulment, CommonLawMarriage. Required for a new fact",
 					required = false) String type,
 			@McpToolParam(description = DATE, required = false) String date,
 			@McpToolParam(description = FORMAL, required = false) String dateFormal,
@@ -153,62 +155,65 @@ class EditTools {
 				new EditView.Fact(type, date, dateFormal, place, null), reason);
 	}
 
-	@McpTool(name = "delete_relationship", title = "Удалить связь",
-			description = "Удаляет связь супругов или ребёнка с родителями. Сами люди остаются." + SHARED)
+	@McpTool(name = "delete_relationship", title = "Delete relationship",
+			description = "Deletes a couple or a child-and-parents relationship. The people themselves stay." + SHARED)
 	Result deleteRelationship(
-			@McpToolParam(description = "couple — супруги, parents — ребёнок и родители", required = true) String kind,
-			@McpToolParam(description = "Id связи из get_relatives", required = true) String relationshipId,
+			@McpToolParam(description = "couple for spouses, parents for a child and parents",
+					required = true) String kind,
+			@McpToolParam(description = "Relationship id from get_relatives", required = true) String relationshipId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.deleteRelationship(this.session.token(), kind, relationshipId, reason);
 	}
 
-	@McpTool(name = "add_source", title = "Добавить источник",
-			description = "Создаёт источник и прикрепляет его к человеку." + SHARED,
+	@McpTool(name = "add_source", title = "Add source",
+			description = "Creates a source and attaches it to a person." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
 	Result addSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Название источника", required = true) String title,
-			@McpToolParam(description = "Ссылка на скан или страницу", required = false) String url,
-			@McpToolParam(description = "Архивный шифр или библиографическая ссылка", required = false) String citation,
-			@McpToolParam(description = "Что сказано в источнике", required = false) String note,
+			@McpToolParam(description = "Source title", required = true) String title,
+			@McpToolParam(description = "Link to the scan or page", required = false) String url,
+			@McpToolParam(description = "Archive reference or bibliographic citation",
+					required = false) String citation,
+			@McpToolParam(description = "What the source says", required = false) String note,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.addSource(this.session.token(), personId, new EditView.Source(title, url, citation, note),
 				reason);
 	}
 
-	@McpTool(name = "save_source", title = "Изменить источник",
-			description = "Меняет название, ссылку, цитату или примечание источника." + KEEP + SHARED)
+	@McpTool(name = "save_source", title = "Change source",
+			description = "Changes the title, link, citation or note of a source." + KEEP + SHARED)
 	Result saveSource(
-			@McpToolParam(description = "descriptionId источника из get_sources", required = true) String descriptionId,
-			@McpToolParam(description = "Название источника", required = false) String title,
-			@McpToolParam(description = "Ссылка на скан или страницу", required = false) String url,
-			@McpToolParam(description = "Архивный шифр или библиографическая ссылка", required = false) String citation,
-			@McpToolParam(description = "Что сказано в источнике", required = false) String note,
+			@McpToolParam(description = "Source descriptionId from get_sources", required = true) String descriptionId,
+			@McpToolParam(description = "Source title", required = false) String title,
+			@McpToolParam(description = "Link to the scan or page", required = false) String url,
+			@McpToolParam(description = "Archive reference or bibliographic citation",
+					required = false) String citation,
+			@McpToolParam(description = "What the source says", required = false) String note,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveSource(this.session.token(), descriptionId,
 				new EditView.Source(title, url, citation, note), reason);
 	}
 
-	@McpTool(name = "detach_source", title = "Открепить источник",
-			description = "Открепляет источник от человека. Сам источник не удаляется." + SHARED)
+	@McpTool(name = "detach_source", title = "Detach source",
+			description = "Detaches a source from a person. The source itself is not deleted." + SHARED)
 	Result detachSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "referenceId из get_sources", required = true) String referenceId,
+			@McpToolParam(description = "referenceId from get_sources", required = true) String referenceId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.detachSource(this.session.token(), personId, referenceId, reason);
 	}
 
-	@McpTool(name = "save_note", title = "Добавить или изменить заметку",
-			description = "Добавляет заметку к человеку, а если указан noteId — заменяет существующую." + SHARED)
+	@McpTool(name = "save_note", title = "Add or change note",
+			description = "Adds a note to a person, or replaces an existing one when noteId is given." + SHARED)
 	Result saveNote(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Id заметки из get_notes, если её нужно изменить", required = false) String noteId,
-			@McpToolParam(description = "Заголовок", required = true) String subject,
-			@McpToolParam(description = "Текст", required = true) String text,
+			@McpToolParam(description = "Note id from get_notes, to change that note", required = false) String noteId,
+			@McpToolParam(description = "Subject", required = true) String subject,
+			@McpToolParam(description = "Text", required = true) String text,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveNote(this.session.token(), personId, noteId, subject, text, reason);
 	}
 
-	@McpTool(name = "delete_note", title = "Удалить заметку", description = "Удаляет заметку о человеке." + SHARED)
+	@McpTool(name = "delete_note", title = "Delete note", description = "Deletes a note about a person." + SHARED)
 	Result deleteNote(@McpToolParam(description = PERSON_ID, required = true) String personId,
-			@McpToolParam(description = "Id заметки из get_notes", required = true) String noteId,
+			@McpToolParam(description = "Note id from get_notes", required = true) String noteId,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.deleteNote(this.session.token(), personId, noteId, reason);
 	}

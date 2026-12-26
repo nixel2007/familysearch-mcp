@@ -9,32 +9,34 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Как сервер представляется клиенту: название, описание и подсказка модели.
+ * How the server introduces itself to a client: title, description and instructions for
+ * the model.
  */
 @Configuration(proxyBeanMethods = false)
 class ServerInfoConfiguration {
 
-	private static final String DESCRIPTION = "Генеалогия на FamilySearch: чтение и правка общего дерева, "
-			+ "источники, заметки, поиск людей, мест и метрических записей.";
+	private static final String DESCRIPTION = "Genealogy on FamilySearch: read and edit the shared family tree, "
+			+ "sources and notes, and search people, places and historical records.";
 
 	private static final String INSTRUCTIONS = """
-			Сервер работает с FamilySearch от имени владельца сессии.
+			This server works with FamilySearch on behalf of the session owner.
 
-			Поиск. search_tree ищет людей в общем дереве, search_records — проиндексированные записи (метрики, \
-			переписи, ревизские сказки), search_places — места. Чем меньше условий, тем шире поиск; если ничего не \
-			нашлось, уберите место или год и попробуйте другое написание имени. В метриках ребёнок обычно записан \
-			без фамилии, поэтому ищите и по отцу.
+			Searching. search_tree finds people in the shared tree, search_records finds indexed records (church \
+			books, censuses, revision lists), search_places finds places. Fewer conditions give a wider search: if \
+			nothing turns up, drop the place or the year and try another spelling. Church books often record a child \
+			without a surname, so search by the father too.
 
-			Чтение. get_person отдаёт имена и факты с id, get_relatives — семью с id связей, get_sources, get_notes и \
-			get_memories — прикреплённое. get_record читает запись целиком и даёт ссылку на скан. Индекс бывает \
-			ошибочным, вывод делайте по скану.
+			Reading. get_person returns names and facts with their ids, get_relatives the family with relationship \
+			ids; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
+			links to the scan. The index can be wrong, so draw conclusions from the scan.
 
-			Правка. Дерево общее, и правки видны другим. Перед созданием человека проверьте search_tree, перед \
-			новой связью — get_relatives. Чтобы изменить факт, имя или заметку, передайте их id, иначе появится \
-			второй экземпляр. В reason пишите, на каком источнике основана правка. Ответ на изменение и удаление \
-			факта, имени или источника содержит before — прежнее содержимое, по нему правку можно вернуть.
+			Editing. The tree is shared and others see every edit. Check search_tree before creating a person and \
+			get_relatives before adding a relationship. To change a fact, name or note, pass its id, otherwise a \
+			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact or a name, \
+			or changing a source, returns the previous content in before, so the edit can be undone.
 
-			Если сессия истекла, владельцу нужно открыть FamilySearch в браузере или страницу /session сервера.
+			Keep names, dates and places in the language of the source. If the session has expired, the owner needs \
+			to open FamilySearch in a browser or use this server's /session page.
 			""";
 
 	@Bean

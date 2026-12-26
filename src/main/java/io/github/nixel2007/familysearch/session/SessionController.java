@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Передача токена FamilySearch: вручную на странице владельца или автоматически из
+ * Accepts the FamilySearch token: by hand on the owner's page or automatically from the
  * userscript.
  */
 @RestController
@@ -44,7 +44,7 @@ class SessionController {
 	ResponseEntity<Map<String, String>> upload(@RequestHeader(name = "X-Upload-Key", required = false) String key,
 			@RequestBody TokenRequest request) {
 		if (!keyMatches(key)) {
-			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Неверный ключ загрузки"));
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Wrong upload key"));
 		}
 		try {
 			return ResponseEntity.ok(Map.of("user", this.session.replace(request.token())));
@@ -62,10 +62,10 @@ class SessionController {
 	@PostMapping("/session")
 	ResponseEntity<String> submit(CsrfToken csrf, @RequestParam String token) {
 		try {
-			return html(csrf, "Готово, сессия принадлежит пользователю " + this.session.replace(token) + ".");
+			return html(csrf, "Saved. The session belongs to " + this.session.replace(token) + ".");
 		}
 		catch (IllegalArgumentException | FamilySearchException ex) {
-			return html(csrf, "Токен не принят. " + ex.getMessage());
+			return html(csrf, "The token was not accepted. " + ex.getMessage());
 		}
 	}
 
@@ -91,11 +91,11 @@ class SessionController {
 
 	private static final String PAGE = """
 			<!doctype html>
-			<html lang="ru">
+			<html lang="en">
 			<head>
 			<meta charset="utf-8">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
-			<title>Сессия FamilySearch</title>
+			<title>FamilySearch session</title>
 			<style>
 			body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
 			input, textarea, button { font: inherit; width: 100%; box-sizing: border-box; padding: .6rem; }
@@ -104,18 +104,18 @@ class SessionController {
 			</style>
 			</head>
 			<body>
-			<h1>Сессия FamilySearch</h1>
+			<h1>FamilySearch session</h1>
 			<p role="status"><strong>{{message}}</strong></p>
-			<h2>Автоматически</h2>
-			<p>Установите этот скрипт в Tampermonkey. Он передаёт серверу свежий токен, когда вы открываете
-			FamilySearch. В скрипте есть ключ, поэтому никому его не показывайте.</p>
+			<h2>Automatically</h2>
+			<p>Install this script in Tampermonkey. It sends the server a fresh token whenever you have
+			FamilySearch open. The script contains a key, so do not share it.</p>
 			<textarea readonly aria-label="Userscript">{{script}}</textarea>
-			<h2>Вручную</h2>
-			<p>Значение cookie <code>fssessionid</code> с сайта familysearch.org:</p>
+			<h2>By hand</h2>
+			<p>The value of the <code>fssessionid</code> cookie from familysearch.org:</p>
 			<form method="post" action="/session">
 			<input type="hidden" name="{{csrfName}}" value="{{csrfToken}}">
 			<input type="password" name="token" autocomplete="off" required aria-label="fssessionid">
-			<button>Проверить и сохранить</button>
+			<button>Check and save</button>
 			</form>
 			</body>
 			</html>

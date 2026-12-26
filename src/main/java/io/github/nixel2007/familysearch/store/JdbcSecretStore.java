@@ -5,8 +5,8 @@ import java.util.Optional;
 import org.springframework.jdbc.core.JdbcOperations;
 
 /**
- * Хранит секреты в базе. Шифрует их не этот класс, а сама база: её файл зашифрован
- * целиком.
+ * Keeps secrets in the database. It is the database that encrypts them, not this class:
+ * the whole file is encrypted.
  */
 class JdbcSecretStore implements SecretStore {
 

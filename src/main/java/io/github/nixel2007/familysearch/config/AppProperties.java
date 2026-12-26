@@ -11,33 +11,33 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.Assert;
 
 /**
- * Настройки сервера. Секреты приходят из переменных окружения; без них или со слишком
- * короткими значениями сервер не запускается.
+ * Server settings. Secrets come from environment variables; if they are missing or too
+ * short, the server does not start.
  */
 @ConfigurationProperties("app")
 public record AppProperties(String publicUrl, String ownerName, String ownerPassword, String clientSecret,
 		String dataDir) {
 
 	public AppProperties {
-		Assert.hasText(dataDir, "Не задан APP_DATA_DIR");
-		Assert.hasText(publicUrl, "Не задан APP_PUBLIC_URL");
-		Assert.hasText(ownerName, "Не задан APP_OWNER_NAME");
+		Assert.hasText(dataDir, "APP_DATA_DIR is not set");
+		Assert.hasText(publicUrl, "APP_PUBLIC_URL is not set");
+		Assert.hasText(ownerName, "APP_OWNER_NAME is not set");
 		Assert.isTrue(ownerPassword != null && ownerPassword.length() >= 16,
-				"APP_OWNER_PASSWORD должен быть не короче 16 символов");
+				"APP_OWNER_PASSWORD must be at least 16 characters long");
 		Assert.isTrue(clientSecret != null && clientSecret.length() >= 24,
-				"APP_CLIENT_SECRET должен быть не короче 24 символов");
+				"APP_CLIENT_SECRET must be at least 24 characters long");
 	}
 
 	/**
-	 * Ключ userscript: даёт право только заменить токен FamilySearch и не раскрывает
-	 * секрет, из которого получен.
+	 * The userscript key: it only allows replacing the FamilySearch token and does not
+	 * reveal the secret it is derived from.
 	 */
 	public String uploadKey() {
 		return deriveKey("session-upload");
 	}
 
 	/**
-	 * Отдельный ключ под каждую задачу, полученный из секрета клиента.
+	 * A separate key for each purpose, derived from the client secret.
 	 */
 	public String deriveKey(String purpose) {
 		try {

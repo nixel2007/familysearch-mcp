@@ -14,7 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Токен сессии владельца. Хранится в зашифрованной базе и переживает перезапуск.
+ * The owner's session token. Kept in the encrypted store, so it survives a restart.
  */
 @Component
 public class FamilySearchSession {
@@ -38,13 +38,13 @@ public class FamilySearchSession {
 	}
 
 	/**
-	 * Проверяет токен в FamilySearch и только потом заменяет им прежний.
-	 * @return имя пользователя, которому принадлежит токен
+	 * Checks the token with FamilySearch and only then replaces the previous one.
+	 * @return name of the user the token belongs to
 	 */
 	public String replace(String newToken) {
 		String candidate = (newToken != null) ? newToken.strip() : "";
 		if (!TOKEN.matcher(candidate).matches()) {
-			throw new IllegalArgumentException("Это не похоже на значение cookie fssessionid.");
+			throw new IllegalArgumentException("This does not look like an fssessionid cookie value.");
 		}
 		String user = this.client.currentUser(candidate);
 		this.token.set(candidate);
@@ -56,8 +56,8 @@ public class FamilySearchSession {
 		String current = this.token.get();
 		if (current == null) {
 			throw new FamilySearchException(Reason.NO_SESSION,
-					"Нет сессии FamilySearch. Откройте FamilySearch в браузере или передайте токен "
-							+ "на странице /session этого сервера.");
+					"There is no FamilySearch session. Open FamilySearch in a browser or submit a token "
+							+ "on this server's /session page.");
 		}
 		return current;
 	}
@@ -75,7 +75,7 @@ public class FamilySearchSession {
 			if (ex.reason() == Reason.SESSION_EXPIRED && this.token.compareAndSet(current, null)) {
 				this.store.delete(STORED_TOKEN);
 			}
-			log.warn("Не удалось продлить сессию FamilySearch: {}", ex.reason());
+			log.warn("Could not extend the FamilySearch session: {}", ex.reason());
 		}
 	}
 

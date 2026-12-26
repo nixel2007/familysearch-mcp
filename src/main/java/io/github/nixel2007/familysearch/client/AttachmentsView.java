@@ -3,7 +3,7 @@ package io.github.nixel2007.familysearch.client;
 import java.util.List;
 
 /**
- * То, что прикреплено к человеку: источники, заметки и воспоминания.
+ * What is attached to a person: sources, notes and memories.
  */
 public final class AttachmentsView {
 
@@ -14,7 +14,8 @@ public final class AttachmentsView {
 	}
 
 	/**
-	 * {@code referenceId} — привязка к человеку, {@code descriptionId} — сам источник.
+	 * {@code referenceId} is the link to the person, {@code descriptionId} the source
+	 * itself.
 	 */
 	public record SourceView(String referenceId, String descriptionId, String title, String url, String citation,
 			String note) {

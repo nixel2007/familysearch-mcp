@@ -1,7 +1,7 @@
 package io.github.nixel2007.familysearch.client;
 
 /**
- * Ошибка обращения к FamilySearch. Текст сообщения видит пользователь MCP-клиента.
+ * A failed call to FamilySearch. The MCP client shows the message to its user.
  */
 public class FamilySearchException extends RuntimeException {
 

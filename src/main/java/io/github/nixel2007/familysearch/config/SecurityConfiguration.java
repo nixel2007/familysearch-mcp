@@ -22,8 +22,8 @@ import static org.springaicommunity.mcp.security.server.config.McpServerOAuth2Co
 import static org.springframework.security.config.Customizer.withDefaults;
 
 /**
- * Сервер авторизации и защищённый им MCP живут в одном приложении. OAuth-клиент задан
- * заранее, динамическая регистрация выключена: сервером пользуется один человек.
+ * The authorization server and the MCP server it protects live in one application. The
+ * OAuth client is predefined and dynamic registration is off: the server has one user.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -59,7 +59,7 @@ class SecurityConfiguration {
 	}
 
 	/**
-	 * Ключ загрузки проверяет сам контроллер.
+	 * The controller itself checks the upload key.
 	 */
 	@Bean
 	@Order(3)

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 class PersonTools {
 
-	private static final String PERSON_ID = "Id человека из адреса его страницы, например KWCB-XXX";
+	private static final String PERSON_ID = "Person id from the address of their page, e.g. KWCB-XXX";
 
 	private final FamilySearchClient client;
 
@@ -24,39 +24,38 @@ class PersonTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "get_person", title = "Человек из дерева FamilySearch",
-			description = "Читает человека из общего дерева FamilySearch: имена, пол, жив ли, все факты с датами, "
-					+ "местами и id. Биография — это факт LifeSketch. Дерево правят все желающие, поэтому сведения "
-					+ "из него нужно проверять по источникам.",
+	@McpTool(name = "get_person", title = "Get person",
+			description = "Reads a person from the shared FamilySearch tree: sex, living status, and all names and "
+					+ "facts with their ids. The biography is the LifeSketch fact. Anyone can edit the tree, so "
+					+ "check what it says against sources.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	PersonView getPerson(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.person(this.session.token(), personId);
 	}
 
-	@McpTool(name = "get_relatives", title = "Родственники",
-			description = "Родители, супруги, дети, братья и сёстры человека из дерева, с id связей и видом родства. "
-					+ "В siblings попадают дети тех же родителей.",
+	@McpTool(name = "get_relatives", title = "Get relatives",
+			description = "Parents, spouses, children and siblings of a person, with relationship ids and kinds of "
+					+ "parentage. Siblings are children of the same parents, half-siblings included.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	RelativesView getRelatives(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.relatives(this.session.token(), personId);
 	}
 
-	@McpTool(name = "get_sources", title = "Источники человека",
-			description = "Источники, прикреплённые к человеку: название, ссылка, цитата и примечание.",
+	@McpTool(name = "get_sources", title = "Get sources",
+			description = "Sources attached to a person: title, link, citation and note.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	AttachmentsView.Sources getSources(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.sources(this.session.token(), personId);
 	}
 
-	@McpTool(name = "get_notes", title = "Заметки о человеке",
-			description = "Заметки, оставленные на странице человека в дереве.",
+	@McpTool(name = "get_notes", title = "Get notes", description = "Notes left on a person's page in the tree.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	AttachmentsView.Notes getNotes(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.notes(this.session.token(), personId);
 	}
 
-	@McpTool(name = "get_memories", title = "Воспоминания о человеке",
-			description = "Фотографии, документы и истории, прикреплённые к человеку: название, тип и ссылка.",
+	@McpTool(name = "get_memories", title = "Get memories",
+			description = "Photos, documents and stories attached to a person: title, type and link.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	AttachmentsView.Memories getMemories(@McpToolParam(description = PERSON_ID, required = true) String personId) {
 		return this.client.memories(this.session.token(), personId);

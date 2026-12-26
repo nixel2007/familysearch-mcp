@@ -1,7 +1,7 @@
 package io.github.nixel2007.familysearch.client;
 
 /**
- * Русский текст латиницей: для мест, куда кириллицу передать нельзя.
+ * Writes Russian text in Latin letters, for places that cannot carry Cyrillic.
  */
 final class Transliteration {
 

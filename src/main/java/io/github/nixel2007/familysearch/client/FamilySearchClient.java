@@ -10,8 +10,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * Чтение и поиск в FamilySearch. Почти всё берётся из документированного
- * {@code /platform}, и только поиск записей живёт на сайте.
+ * Reads and searches FamilySearch. Nearly everything comes from the documented
+ * {@code /platform}; only the record search lives on the website.
  */
 public class FamilySearchClient {
 
@@ -32,15 +32,15 @@ public class FamilySearchClient {
 	}
 
 	public String currentUser(String token) {
-		JsonNode user = this.http.get(token, "/platform/users/current", "текущий пользователь").path("users").path(0);
+		JsonNode user = this.http.get(token, "/platform/users/current", "current user").path("users").path(0);
 		if (user.isMissingNode()) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch не назвал владельца сессии.");
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch did not name the session owner.");
 		}
-		return user.path("displayName").asString(user.path("id").asString("неизвестно"));
+		return user.path("displayName").asString(user.path("id").asString("unknown"));
 	}
 
 	public PersonView person(String token, String personId) {
-		String subject = "человек " + personId;
+		String subject = "person " + personId;
 		JsonNode person = this.http.get(token, personPath(personId, ""), subject).path("persons").path(0);
 		if (person.isMissingNode()) {
 			throw FamilySearchHttp.notFound(subject);
@@ -50,22 +50,22 @@ public class FamilySearchClient {
 
 	public RelativesView relatives(String token, String personId) {
 		return Gedcomx.relatives(personId,
-				this.http.get(token, personPath(personId, "/families"), "семья " + personId));
+				this.http.get(token, personPath(personId, "/families"), "family of " + personId));
 	}
 
 	public AttachmentsView.Sources sources(String token, String personId) {
 		return new AttachmentsView.Sources(personId,
-				Gedcomx.sources(this.http.get(token, personPath(personId, "/sources"), "источники " + personId)));
+				Gedcomx.sources(this.http.get(token, personPath(personId, "/sources"), "sources of " + personId)));
 	}
 
 	public AttachmentsView.Notes notes(String token, String personId) {
 		return new AttachmentsView.Notes(personId,
-				Gedcomx.notes(this.http.get(token, personPath(personId, "/notes"), "заметки " + personId)));
+				Gedcomx.notes(this.http.get(token, personPath(personId, "/notes"), "notes of " + personId)));
 	}
 
 	public AttachmentsView.Memories memories(String token, String personId) {
 		return new AttachmentsView.Memories(personId, Gedcomx
-			.memories(this.http.get(token, personPath(personId, "/memories"), "воспоминания " + personId)));
+			.memories(this.http.get(token, personPath(personId, "/memories"), "memories of " + personId)));
 	}
 
 	public SearchView.People searchTree(String token, SearchView.Query query) {
@@ -74,20 +74,20 @@ public class FamilySearchClient {
 		put(parameters, "q.deathLikeDate", query.deathYear());
 		requireConditions(parameters);
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = this.http.get(token, "/platform/tree/search", parameters, ATOM_JSON, "поиск по дереву");
+		JsonNode feed = this.http.get(token, "/platform/tree/search", parameters, ATOM_JSON, "tree search");
 		return new SearchView.People(feed.path("results").asLong(0), Gedcomx.people(feed));
 	}
 
 	public SearchView.Places searchPlaces(String token, String name, Integer limit) {
 		String plainName = (name != null) ? name.replace("\"", "").strip() : "";
 		if (plainName.isEmpty()) {
-			throw new IllegalArgumentException("Укажите название места.");
+			throw new IllegalArgumentException("Give the name of a place.");
 		}
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("q", "name:\"" + plainName + "\"");
 		parameters.put("count", limit(limit));
 		return new SearchView.Places(Gedcomx
-			.places(this.http.get(token, "/platform/places/search", parameters, ATOM_JSON, "поиск мест")));
+			.places(this.http.get(token, "/platform/places/search", parameters, ATOM_JSON, "place search")));
 	}
 
 	public SearchView.Records searchRecords(String token, SearchView.Query query) {
@@ -102,15 +102,15 @@ public class FamilySearchClient {
 		}
 		requireConditions(parameters);
 		put(parameters, "f.collectionId", query.collectionId());
-		// Без этого совпадения одного места хватает, и наверх попадают посторонние
+		// Without this a matching place alone is enough and strangers come out on top
 		parameters.put("m.queryRequireDefault", "on");
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = this.http.get(token, RECORD_SEARCH, parameters, "application/json", "поиск записей");
+		JsonNode feed = this.http.get(token, RECORD_SEARCH, parameters, "application/json", "record search");
 		return new SearchView.Records(feed.path("results").asLong(0), Gedcomx.records(feed));
 	}
 
 	public SearchView.RecordView record(String token, String recordId) {
-		String subject = "запись " + recordId;
+		String subject = "record " + recordId;
 		JsonNode document = this.http.get(token,
 				"/platform/records/personas/" + FamilySearchHttp.requireId(recordId), subject);
 		if (document.path("persons").isEmpty()) {
@@ -133,8 +133,8 @@ public class FamilySearchClient {
 	}
 
 	/**
-	 * Последнее слово считается фамилией, одиночное — именем: отцов в метриках часто
-	 * называют без фамилии.
+	 * The last word is taken as the surname and a single word as the given name: church
+	 * books often name a father without a surname.
 	 */
 	private static void putRelative(Map<String, Object> parameters, String role, String fullName) {
 		if (!StringUtils.hasText(fullName)) {
@@ -154,7 +154,8 @@ public class FamilySearchClient {
 
 	private static void requireConditions(Map<String, Object> parameters) {
 		if (parameters.isEmpty()) {
-			throw new IllegalArgumentException("Укажите хотя бы одно условие поиска: имя, фамилию, год или место.");
+			throw new IllegalArgumentException(
+					"Give at least one search condition: a given name, surname, year, place or relative.");
 		}
 	}
 

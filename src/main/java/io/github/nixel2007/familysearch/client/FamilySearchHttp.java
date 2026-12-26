@@ -20,8 +20,8 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /**
- * Запросы к FamilySearch и перевод отказов в понятные ошибки. Токен в сообщения об
- * ошибках не попадает.
+ * Sends requests to FamilySearch and turns refusals into clear errors. The token never
+ * ends up in an error message.
  */
 class FamilySearchHttp {
 
@@ -42,7 +42,7 @@ class FamilySearchHttp {
 	}
 
 	/**
-	 * Что FamilySearch сообщил о созданном: id в заголовке или в конце адреса.
+	 * What FamilySearch says it created: the id comes in a header or ends the address.
 	 */
 	record Written(String entityId, URI location) {
 
@@ -56,13 +56,6 @@ class FamilySearchHttp {
 			String path = this.location.getPath();
 			return path.substring(path.lastIndexOf('/') + 1);
 		}
-
-		/**
-		 * Адрес без служебных параметров.
-		 */
-		String address() {
-			return (this.location != null) ? this.location.toString().replaceAll("\\?.*", "") : null;
-		}
 	}
 
 	JsonNode get(String token, String path, String subject) {
@@ -70,7 +63,7 @@ class FamilySearchHttp {
 	}
 
 	JsonNode get(String token, String path, Map<String, Object> parameters, String accept, String subject) {
-		// Значения подставляются как переменные шаблона, поэтому кодируются целиком
+		// Values are substituted as template variables, so they are fully encoded
 		String query = parameters.keySet()
 			.stream()
 			.map((name) -> name + "={" + name + "}")
@@ -86,10 +79,10 @@ class FamilySearchHttp {
 				});
 		}
 		catch (ResourceAccessException ex) {
-			throw noAnswer();
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch is not responding. Try again later.");
 		}
 		catch (JacksonException ex) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch вернул не JSON: " + subject + ".");
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch did not return JSON: " + subject + ".");
 		}
 	}
 
@@ -101,8 +94,8 @@ class FamilySearchHttp {
 	}
 
 	/**
-	 * У удаления нет тела, поэтому причина уходит в заголовке. Кириллица в заголовках не
-	 * передаётся, и там она записывается латиницей.
+	 * A deletion has no body, so the reason goes in a header. Headers cannot carry
+	 * Cyrillic, so there it is written in Latin letters.
 	 */
 	void delete(String token, String path, String reason, String subject) {
 		send(this.restClient.method(HttpMethod.DELETE)
@@ -122,76 +115,72 @@ class FamilySearchHttp {
 				});
 		}
 		catch (ResourceAccessException ex) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch не ответил: " + subject
-					+ ". Правка могла примениться, поэтому перед повтором перечитайте карточку.");
+			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch did not respond: " + subject
+					+ ". The edit may have gone through, so read the profile again before retrying.");
 		}
 	}
 
 	static String requireId(String id) {
 		if (id == null || !ID.matcher(id).matches()) {
 			throw new FamilySearchException(Reason.NOT_FOUND,
-					"Идентификатор должен быть вида KWCB-XXX, как в адресе страницы.");
+					"An id must look like KWCB-XXX, as in the address of the page.");
 		}
 		return id;
 	}
 
 	/**
-	 * Id факта, имени, заметки или привязки источника.
+	 * Id of a fact, name, note or source reference.
 	 */
 	static String requireInnerId(String id) {
 		if (id == null || !INNER_ID.matcher(id).matches()) {
-			throw new FamilySearchException(Reason.NOT_FOUND, "Такого id в карточке быть не может: " + id + ".");
+			throw new FamilySearchException(Reason.NOT_FOUND, "Not a valid id: " + id + ".");
 		}
 		return id;
 	}
 
 	static FamilySearchException notFound(String subject) {
-		return new FamilySearchException(Reason.NOT_FOUND, "FamilySearch не нашёл: " + subject + ".");
-	}
-
-	private static FamilySearchException noAnswer() {
-		return new FamilySearchException(Reason.UPSTREAM, "FamilySearch не отвечает. Попробуйте позже.");
+		return new FamilySearchException(Reason.NOT_FOUND, "FamilySearch did not find: " + subject + ".");
 	}
 
 	private static void check(HttpStatusCode status, HttpHeaders headers, String subject, boolean writing) {
 		String details = warnings(headers);
 		switch (status.value()) {
 			case 200, 201, 204 -> {
-				// 204 — пустой ответ: ничего не прикреплено, не найдено или правка принята
+				// 204 is an empty answer: nothing attached, nothing found, or edit accepted
 			}
 			case 301 -> throw new FamilySearchException(Reason.MERGED,
-					"Этого человека объединили с другим, теперь это " + survivor(headers.getLocation()) + ".");
+					"This person was merged into another one, now " + survivor(headers.getLocation()) + ".");
 			case 401 -> throw new FamilySearchException(Reason.SESSION_EXPIRED,
-					"Сессия FamilySearch истекла. Откройте FamilySearch в браузере или передайте новый токен "
-							+ "на странице /session этого сервера.");
+					"The FamilySearch session has expired. Open FamilySearch in a browser or submit a new token "
+							+ "on this server's /session page.");
 			case 403 -> throw new FamilySearchException(Reason.FORBIDDEN,
-					"FamilySearch отказал в доступе (403): " + subject + "." + details);
+					"FamilySearch denied access (403): " + subject + "." + details);
 			case 404 -> throw notFound(subject);
-			case 410 -> throw new FamilySearchException(Reason.DELETED, "Удалено из дерева: " + subject + ".");
+			case 410 -> throw new FamilySearchException(Reason.DELETED, "Deleted from the tree: " + subject + ".");
 			case 429 -> throw new FamilySearchException(Reason.THROTTLED,
-					"FamilySearch просит снизить частоту запросов (429). Подождите несколько минут.");
+					"FamilySearch asks to slow down (429). Wait a few minutes.");
 			default -> {
 				if (writing && status.is4xxClientError()) {
 					throw new FamilySearchException(Reason.REJECTED,
-							"FamilySearch не принял правку (" + status.value() + "): " + subject + "." + details);
+							"FamilySearch rejected the edit (" + status.value() + "): " + subject + "." + details);
 				}
 				if (status.value() == 400) {
 					throw notFound(subject);
 				}
 				throw new FamilySearchException(Reason.UPSTREAM,
-						"FamilySearch ответил HTTP " + status.value() + ": " + subject + "." + details);
+						"FamilySearch returned HTTP " + status.value() + ": " + subject + "." + details);
 			}
 		}
 	}
 
 	private static String warnings(HttpHeaders headers) {
 		List<String> warnings = headers.getOrEmpty("Warning");
-		return warnings.isEmpty() ? "" : " Причина: " + String.join("; ", warnings);
+		return warnings.isEmpty() ? "" : " Reason: " + String.join("; ", warnings);
 	}
 
 	private static String survivor(URI location) {
 		Matcher matcher = PERSON_IN_URL.matcher(String.valueOf(location));
-		return matcher.find() ? matcher.group(1) : "другая карточка, FamilySearch не назвал какая";
+		return matcher.find() ? matcher.group(1) : "a profile that FamilySearch did not name";
 	}
 
 }

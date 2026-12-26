@@ -27,7 +27,7 @@ import io.github.nixel2007.familysearch.client.SearchView.RecordView;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Переводит ответы FamilySearch (GEDCOM X) в короткий вид для модели.
+ * Turns FamilySearch answers (GEDCOM X) into a short form for the model.
  */
 final class Gedcomx {
 
@@ -73,7 +73,7 @@ final class Gedcomx {
 				others.add(view);
 			}
 		}
-		// В ответе есть и дедушки с бабушками, поэтому братья — только дети тех же родителей
+		// The answer includes grandparents too, so siblings are only children of the same parents
 		Set<String> parentIds = parents.stream()
 			.flatMap((view) -> Stream.of(view.parent1(), view.parent2()))
 			.filter(Objects::nonNull)
@@ -118,7 +118,7 @@ final class Gedcomx {
 	}
 
 	/**
-	 * Факт или имя одной строкой — для ответа о том, что было до правки.
+	 * A fact or a name as one line, to tell what was there before an edit.
 	 */
 	static String describe(JsonNode conclusion) {
 		return conclusion.has("nameForms") ? name(conclusion).toString()
@@ -175,7 +175,7 @@ final class Gedcomx {
 	static List<PlaceHit> places(JsonNode feed) {
 		List<PlaceHit> hits = new ArrayList<>();
 		for (JsonNode entry : feed.path("entries")) {
-			// Первым идёт само место, за ним — места, в которые оно входит
+			// The place itself comes first, followed by the places that contain it
 			JsonNode place = entry.path("content").path("gedcomx").path("places").path(0);
 			hits.add(new PlaceHit(text(place.path("id")), text(place.path("display").path("fullName")),
 					text(place.path("display").path("type")), number(place.path("latitude")),
@@ -310,7 +310,7 @@ final class Gedcomx {
 	}
 
 	/**
-	 * Свои названия фактов FamilySearch отдаёт в URL-кодировке, но изредка и как есть.
+	 * FamilySearch returns custom fact names URL-encoded, but now and then as they are.
 	 */
 	private static String decode(String value) {
 		try {
