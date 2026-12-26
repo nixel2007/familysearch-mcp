@@ -5,6 +5,7 @@ import java.time.Duration;
 
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchEditor;
+import io.github.nixel2007.familysearch.client.FamilySearchHistory;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
 import io.github.nixel2007.familysearch.client.FamilySearchMerge;
 
@@ -39,6 +40,11 @@ class FamilySearchConfiguration {
 	@Bean
 	FamilySearchMemories familySearchMemories() {
 		return new FamilySearchMemories(restClient());
+	}
+
+	@Bean
+	FamilySearchHistory familySearchHistory() {
+		return new FamilySearchHistory(restClient());
 	}
 
 	private static RestClient restClient() {

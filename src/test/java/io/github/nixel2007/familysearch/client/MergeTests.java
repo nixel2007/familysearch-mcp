@@ -153,7 +153,7 @@ class MergeTests {
 	private void expectMerge(String body) {
 		this.familySearch.expect(requestTo(MERGE))
 			.andExpect(method(HttpMethod.POST))
-			.andExpect(header("X-Reason", "Proverka servera"))
+			.andExpect(header("X-Reason", EditTests.ENCODED_REASON))
 			.andExpect(content().json(body.formatted(PERSONS), JsonCompareMode.STRICT))
 			.andRespond(withNoContent());
 	}

@@ -29,6 +29,7 @@ import tools.jackson.databind.JsonNode;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.requireReason;
 import static io.github.nixel2007.familysearch.client.GedcomxDocument.GEDCOMX;
 
 /**
@@ -419,11 +420,4 @@ public class FamilySearchEditor {
 			throw new IllegalArgumentException("Give a given name or a surname.");
 		}
 	}
-
-	private static void requireReason(String reason) {
-		if (!StringUtils.hasText(reason)) {
-			throw new IllegalArgumentException("Give a reason: it goes into the FamilySearch change history.");
-		}
-	}
-
 }

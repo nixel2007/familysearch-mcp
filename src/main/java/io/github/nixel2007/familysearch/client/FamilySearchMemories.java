@@ -84,9 +84,7 @@ public class FamilySearchMemories {
 	}
 
 	public Result delete(String token, String memoryId, String reason) {
-		if (!StringUtils.hasText(reason)) {
-			throw new IllegalArgumentException("Give a reason.");
-		}
+		FamilySearchHttp.requireReason(reason);
 		String path = "/platform/memories/memories/" + FamilySearchHttp.requireInnerId(memoryId);
 		String subject = "memory " + memoryId;
 		String before = Gedcomx.memories(this.http.get(token, path, subject))

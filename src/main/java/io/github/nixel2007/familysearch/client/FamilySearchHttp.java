@@ -1,6 +1,7 @@
 package io.github.nixel2007.familysearch.client;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -18,8 +19,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriUtils;
 
 /**
  * Sends requests to FamilySearch and turns refusals into clear errors. The token never
@@ -101,8 +104,18 @@ class FamilySearchHttp {
 		return send(this.restClient.post()
 			.uri(path)
 			.header(HttpHeaders.CONTENT_TYPE, FS_JSON)
-			.header(REASON, Transliteration.toAscii(reason))
+			.header(REASON, encoded(reason))
 			.body(this.jsonMapper.writeValueAsBytes(body)), token, subject);
+	}
+
+	/**
+	 * For actions that need nothing but an address, such as restoring.
+	 */
+	void post(String token, String path, String reason, String subject) {
+		send(this.restClient.post()
+			.uri(path)
+			.header(HttpHeaders.CONTENT_TYPE, FS_JSON)
+			.header(REASON, encoded(reason)), token, subject);
 	}
 
 	Written upload(String token, String path, Map<String, Object> parameters, MediaType mediaType, byte[] content,
@@ -142,14 +155,21 @@ class FamilySearchHttp {
 	}
 
 	/**
-	 * A deletion has no body, so the reason goes in a header. Headers cannot carry
-	 * Cyrillic, so there it is written in Latin letters.
+	 * A deletion has no body, so the reason goes in a header.
 	 */
 	void delete(String token, String path, String reason, String subject) {
 		send(this.restClient.method(HttpMethod.DELETE)
 			.uri(path)
 			.contentType(MediaType.parseMediaType(FS_JSON))
-			.header(REASON, Transliteration.toAscii(reason)), token, subject);
+			.header(REASON, encoded(reason)), token, subject);
+	}
+
+	/**
+	 * Headers carry only ASCII. FamilySearch decodes a percent-encoded reason and refuses
+	 * raw UTF-8.
+	 */
+	private static String encoded(String reason) {
+		return UriUtils.encode(reason, StandardCharsets.UTF_8);
 	}
 
 	/**
@@ -181,6 +201,12 @@ class FamilySearchHttp {
 		}
 	}
 
+	static void requireReason(String reason) {
+		if (!StringUtils.hasText(reason)) {
+			throw new IllegalArgumentException("Give a reason: it goes into the FamilySearch change history.");
+		}
+	}
+
 	static String requireId(String id) {
 		if (id == null || !ID.matcher(id).matches()) {
 			throw new FamilySearchException(Reason.NOT_FOUND,
@@ -190,7 +216,7 @@ class FamilySearchHttp {
 	}
 
 	/**
-	 * Id of a fact, name, note or source reference.
+	 * Id of a fact, name, note, source reference, memory or change.
 	 */
 	static String requireInnerId(String id) {
 		if (id == null || !INNER_ID.matcher(id).matches()) {

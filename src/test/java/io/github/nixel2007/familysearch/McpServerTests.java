@@ -131,7 +131,7 @@ class McpServerTests {
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
 							"save_source", "detach_source", "delete_source", "save_note", "delete_note",
-							"compare_people", "merge_people", "add_story", "create_upload_link", "delete_memory")))
+							"compare_people", "merge_people", "get_changes", "restore_change", "restore_person","add_story", "create_upload_link", "delete_memory")))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc
 			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")

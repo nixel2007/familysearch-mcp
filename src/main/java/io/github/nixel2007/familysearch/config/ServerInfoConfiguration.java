@@ -35,6 +35,9 @@ class ServerInfoConfiguration {
 			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
 			a note or a source returns the previous content in before, so the edit can be undone.
 
+			Undoing. get_changes shows the change history, restore_change takes back one change, restore_person brings \
+			back someone deleted or merged.
+
 			Duplicates and files. compare_people shows what merging two people would do, merge_people merges them. \
 			create_upload_link gives a link to send a scan or photo to, add_story attaches a text. Memories are \
 			public.

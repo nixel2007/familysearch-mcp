@@ -38,6 +38,12 @@ class EditTests {
 
 	private static final String REASON = "Проверка сервера";
 
+	/**
+	 * The reason as FamilySearch wants it in a header.
+	 */
+	static final String ENCODED_REASON = "%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0%20"
+			+ "%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80%D0%B0";
+
 	private static final String CURRENT = """
 			{"persons": [{"id": "TEST-AAA",
 			  "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
@@ -213,7 +219,7 @@ class EditTests {
 	}
 
 	@Test
-	void deletesFactWithReadableReasonAndRemembersIt() {
+	void deletesFactWithEncodedReasonAndRemembersIt() {
 		readCurrent();
 		delete(PERSON + "/conclusions/f-1").andRespond(withNoContent());
 
@@ -408,7 +414,7 @@ class EditTests {
 	private ResponseActions delete(String url) {
 		return this.familySearch.expect(requestTo(url))
 			.andExpect(method(HttpMethod.DELETE))
-			.andExpect(header("X-Reason", "Proverka servera"));
+			.andExpect(header("X-Reason", ENCODED_REASON));
 	}
 
 	private static ResponseCreator created(String header, String value) {

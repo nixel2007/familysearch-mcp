@@ -2,6 +2,7 @@ package io.github.nixel2007.familysearch.client;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.stream.StreamSupport;
 import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.SourceView;
+import io.github.nixel2007.familysearch.client.ChangesView.Change;
 import io.github.nixel2007.familysearch.client.PersonView.FactView;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
 import io.github.nixel2007.familysearch.client.RelativesView.RelativeView;
@@ -25,6 +27,8 @@ import io.github.nixel2007.familysearch.client.SearchView.RecordHit;
 import io.github.nixel2007.familysearch.client.SearchView.RecordPerson;
 import io.github.nixel2007.familysearch.client.SearchView.RecordView;
 import tools.jackson.databind.JsonNode;
+
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Turns FamilySearch answers (GEDCOM X) into a short form for the model.
@@ -166,6 +170,37 @@ final class Gedcomx {
 			notes.add(new NoteView(text(note.path("id")), text(note.path("subject")), text(note.path("text"))));
 		}
 		return notes;
+	}
+
+	static ChangesView changes(String personId, JsonNode feed) {
+		List<Change> changes = new ArrayList<>();
+		for (JsonNode entry : feed.path("entries")) {
+			JsonNode info = entry.path("changeInfo").path(0);
+			JsonNode people = entry.path("content").path("gedcomx").path("persons");
+			JsonNode before = info.has("original") ? info.path("original") : info.path("removed");
+			changes.add(new Change(text(entry.path("id")), text(entry.path("title")),
+					Instant.ofEpochMilli(entry.path("updated").asLong(0)),
+					text(entry.path("contributors").path(0).path("name")), text(info.path("reason")),
+					conclusions(byId(people, text(before.path("resourceId")))),
+					conclusions(byId(people, text(info.path("resulting").path("resourceId")))),
+					entry.path("links").has("restore")));
+		}
+		String next = text(feed.path("links").path("next").path("href"));
+		return new ChangesView(personId, changes, (next != null)
+				? UriComponentsBuilder.fromUriString(next).build().getQueryParams().getFirst("from") : null);
+	}
+
+	/**
+	 * Everything the history says about a person at one moment, or {@code null}.
+	 */
+	private static String conclusions(JsonNode person) {
+		String sex = shortType(text(person.path("gender").path("type")));
+		String conclusions = Stream
+			.concat(Stream.of("names", "facts")
+				.flatMap((field) -> person.path(field).valueStream())
+				.map(Gedcomx::describe), Stream.ofNullable(sex))
+			.collect(Collectors.joining("; "));
+		return conclusions.isEmpty() ? null : conclusions;
 	}
 
 	static List<MemoryView> memories(JsonNode document) {

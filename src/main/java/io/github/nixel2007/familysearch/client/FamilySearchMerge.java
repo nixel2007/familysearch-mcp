@@ -62,9 +62,7 @@ public class FamilySearchMerge {
 	}
 
 	public Result merge(String token, String survivorId, String duplicateId, Choices choices, String reason) {
-		if (!StringUtils.hasText(reason)) {
-			throw new IllegalArgumentException("Give a reason: it goes into the FamilySearch change history.");
-		}
+		FamilySearchHttp.requireReason(reason);
 		String path = mergePath(survivorId, duplicateId);
 		String subject = subject(survivorId, duplicateId);
 		Permission permission = this.http.permission(token, path, subject);
