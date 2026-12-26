@@ -11,6 +11,7 @@ import io.github.nixel2007.familysearch.client.ChangesView.Change;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Permission;
+import io.github.nixel2007.familysearch.client.FamilySearchSite.Undo;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Attribution;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Merge;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
@@ -23,22 +24,23 @@ import tools.jackson.databind.JsonNode;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.bearer;
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.encoded;
+
 /**
  * Merges duplicates in the FamilySearch tree.
  */
 public class FamilySearchMerge {
 
-	private static final String PERSONS = "/platform/tree/persons/";
-
-	private static final String UNDO_MERGE = "https://www.familysearch.org/service/tree/tree-data/merge/person/%s"
-			+ "/changes/%s/undomerge";
-
 	private final FamilySearchHttp http;
+
+	private final FamilySearchApi api;
 
 	private final FamilySearchHistory history;
 
 	public FamilySearchMerge(RestClient restClient) {
 		this.http = new FamilySearchHttp(restClient);
+		this.api = this.http.api();
 		this.history = new FamilySearchHistory(restClient);
 	}
 
@@ -53,14 +55,13 @@ public class FamilySearchMerge {
 	}
 
 	public MergeView compare(String token, String survivorId, String duplicateId) {
-		String path = mergePath(survivorId, duplicateId);
-		String subject = subject(survivorId, duplicateId);
-		Permission permission = this.http.permission(token, path, subject);
+		requireDifferent(survivorId, duplicateId);
+		Permission permission = permission(token, survivorId, duplicateId);
 		if (!permission.granted()) {
 			return new MergeView(survivorId, duplicateId, false, permission.warning(), List.of(), List.of(),
 					List.of());
 		}
-		Analysis analysis = analyse(token, path, subject);
+		Analysis analysis = analyse(token, survivorId, duplicateId);
 		Map<String, String> contents = new HashMap<>();
 		contents.putAll(conclusions(token, survivorId));
 		contents.putAll(conclusions(token, duplicateId));
@@ -74,15 +75,22 @@ public class FamilySearchMerge {
 
 	public Result merge(String token, String survivorId, String duplicateId, Choices choices, String reason) {
 		FamilySearchHttp.requireReason(reason);
-		String path = mergePath(survivorId, duplicateId);
+		requireDifferent(survivorId, duplicateId);
 		String subject = subject(survivorId, duplicateId);
-		Permission permission = this.http.permission(token, path, subject);
+		Permission permission = permission(token, survivorId, duplicateId);
 		if (!permission.granted()) {
 			throw new FamilySearchException(Reason.REJECTED,
 					"FamilySearch does not allow " + subject + ". " + permission.warning());
 		}
-		this.http.post(token, path, GedcomxDocument.of(plan(analyse(token, path, subject), choices)), reason, subject);
+		GedcomxDocument document = GedcomxDocument.of(plan(analyse(token, survivorId, duplicateId), choices));
+		this.http.write(subject,
+				() -> this.api.merge(bearer(token), encoded(reason), survivorId, duplicateId, document));
 		return new Result("Merged, " + duplicateId + " now leads to " + survivorId, survivorId, null);
+	}
+
+	private Permission permission(String token, String survivorId, String duplicateId) {
+		return this.http.permission(subject(survivorId, duplicateId),
+				() -> this.api.mergePermission(bearer(token), survivorId, duplicateId));
 	}
 
 	/**
@@ -93,8 +101,8 @@ public class FamilySearchMerge {
 		FamilySearchHttp.requireReason(reason);
 		String mergeId = findMerge(token, survivorId, duplicateId);
 		try {
-			this.http.put(token, UNDO_MERGE.formatted(duplicateId, mergeId), new Undo(reason),
-					"undoing the merge of " + duplicateId + " into " + survivorId);
+			this.http.write("undoing the merge of " + duplicateId + " into " + survivorId,
+					() -> this.http.site().undoMerge(bearer(token), duplicateId, mergeId, new Undo(reason)));
 		}
 		catch (FamilySearchException ex) {
 			if (ex.reason() != Reason.REJECTED) {
@@ -106,9 +114,6 @@ public class FamilySearchMerge {
 		}
 		return new Result("Merge undone" + (notAMatch ? markAsDifferent(token, survivorId, duplicateId, reason) : ""),
 				duplicateId, null);
-	}
-
-	private record Undo(String reason) {
 	}
 
 	/**
@@ -138,10 +143,10 @@ public class FamilySearchMerge {
 	 * The merge is already undone here, so a failure is only mentioned.
 	 */
 	private String markAsDifferent(String token, String survivorId, String duplicateId, String reason) {
+		GedcomxDocument document = GedcomxDocument.of(Person.mention(duplicateId, new Attribution(reason)));
 		try {
-			this.http.post(token, PERSONS + survivorId + "/not-a-match",
-					GedcomxDocument.of(Person.mention(duplicateId, new Attribution(reason))),
-					"marking " + survivorId + " and " + duplicateId + " as different people");
+			this.http.write("marking " + survivorId + " and " + duplicateId + " as different people",
+					() -> this.api.markNotAMatch(bearer(token), survivorId, document));
 			return ", the two are marked as different people";
 		}
 		catch (FamilySearchException ex) {
@@ -173,8 +178,12 @@ public class FamilySearchMerge {
 				references(taken.stream().map(Pair::survivor)));
 	}
 
-	private Analysis analyse(String token, String path, String subject) {
-		JsonNode analysis = this.http.get(token, path, subject).path("mergeAnalyses").path(0);
+	private Analysis analyse(String token, String survivorId, String duplicateId) {
+		String subject = subject(survivorId, duplicateId);
+		JsonNode analysis = this.http
+			.read(subject, () -> this.api.mergeAnalysis(bearer(token), survivorId, duplicateId))
+			.path("mergeAnalyses")
+			.path(0);
 		if (analysis.isMissingNode()) {
 			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch gave no merge analysis: " + subject + ".");
 		}
@@ -191,7 +200,9 @@ public class FamilySearchMerge {
 	 * Names, facts and the sex of a person by id, in words.
 	 */
 	private Map<String, String> conclusions(String token, String personId) {
-		JsonNode person = this.http.get(token, PERSONS + personId, "person " + personId).path("persons").path(0);
+		JsonNode person = this.http.read("person " + personId, () -> this.api.person(bearer(token), personId))
+			.path("persons")
+			.path(0);
 		Map<String, String> conclusions = new HashMap<>();
 		Stream.of("names", "facts")
 			.flatMap((field) -> person.path(field).valueStream())
@@ -230,13 +241,12 @@ public class FamilySearchMerge {
 		return path.substring(path.lastIndexOf('/') + 1);
 	}
 
-	private static String mergePath(String survivorId, String duplicateId) {
-		String path = PERSONS + FamilySearchHttp.requireId(survivorId) + "/merges/"
-				+ FamilySearchHttp.requireId(duplicateId);
+	private static void requireDifferent(String survivorId, String duplicateId) {
+		FamilySearchHttp.requireId(survivorId);
+		FamilySearchHttp.requireId(duplicateId);
 		if (survivorId.equals(duplicateId)) {
 			throw new IllegalArgumentException("A person cannot be merged into themselves.");
 		}
-		return path;
 	}
 
 	private static String subject(String survivorId, String duplicateId) {
