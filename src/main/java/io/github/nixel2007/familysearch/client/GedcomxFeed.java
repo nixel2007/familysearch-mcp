@@ -25,10 +25,12 @@ record GedcomxFeed(Long results, List<Entry> entries, Links links) {
 	 */
 	record Entry(String id, String title,
 			@JsonFormat(without = Feature.READ_DATE_TIMESTAMPS_AS_NANOSECONDS) Instant updated,
-			List<Contributor> contributors, List<ChangeInfo> changeInfo, Content content, Links links) {
+			List<Contributor> contributors, List<ChangeInfo> changeInfo, Double score, Integer confidence,
+			List<MatchInfo> matchInfo, Content content, Links links) {
 
 		Entry {
 			updated = (updated != null) ? updated : Instant.EPOCH;
+			matchInfo = (matchInfo != null) ? matchInfo : List.of();
 			contributors = (contributors != null) ? contributors : List.of();
 			changeInfo = (changeInfo != null) ? changeInfo : List.of();
 			links = (links != null) ? links : Links.NONE;
@@ -45,6 +47,12 @@ record GedcomxFeed(Long results, List<Entry> entries, Links links) {
 	}
 
 	record Contributor(String name) {
+	}
+
+	/**
+	 * What people decided about a match.
+	 */
+	record MatchInfo(String status) {
 	}
 
 	/**

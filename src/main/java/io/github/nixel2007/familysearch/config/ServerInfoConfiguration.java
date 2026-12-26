@@ -27,7 +27,8 @@ class ServerInfoConfiguration {
 			Searching. search_tree finds people in the shared tree, search_records finds indexed records (church \
 			books, censuses, revision lists), search_places finds places. Fewer conditions give a wider search: if \
 			nothing turns up, drop the place or the year and try another spelling. Church books often record a child \
-			without a surname, so search by the father too.
+			without a surname, so search by the father too. For someone already in the tree, find_duplicates and \
+			find_record_hints return what FamilySearch itself takes for a match.
 
 			Reading. get_person returns names and facts with their ids, get_relatives the family with relationship \
 			ids, get_people both for up to 100 people at once; get_sources, get_notes and get_memories return what is attached. get_record reads a whole record and \
