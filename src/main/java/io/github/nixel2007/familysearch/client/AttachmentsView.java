@@ -15,7 +15,8 @@ public final class AttachmentsView {
 
 	/**
 	 * {@code referenceId} is the link to the person, {@code descriptionId} the source
-	 * itself. {@code tags} say what about the person it supports.
+	 * itself. {@code tags} say what about the person it supports: vital
+	 * information by name, any other fact or name by its id.
 	 */
 	public record SourceView(String referenceId, String descriptionId, String title, String url, String citation,
 			String note, List<String> tags) {

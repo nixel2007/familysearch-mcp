@@ -549,7 +549,7 @@ class EditTests {
 		read(PERSON + "/sources", """
 				{"persons": [{"id": "TEST-AAA", "sources": [
 				  {"id": "ref-1", "description": "#SRC1-AAA", "descriptionId": "SRC1-AAA",
-				   "tags": [{"resource": "http://gedcomx.org/Name"}]}]}],
+				   "tags": [{"resource": "http://gedcomx.org/Name"}, {"conclusionId": "f-3"}]}]}],
 				 "sourceDescriptions": [{"id": "SRC1-AAA", "about": "https://example.org/1",
 				   "titles": [{"value": "Метрическая книга"}]}]}
 				""");
@@ -561,14 +561,14 @@ class EditTests {
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "sources": [{"id": "ref-1",
 				  "description": "https://api.familysearch.org/platform/sources/descriptions/SRC1-AAA",
-				  "tags": [{"resource": "http://gedcomx.org/Birth"}, {"resource": "http://gedcomx.org/Christening"}],
+				  "tags": [{"resource": "http://gedcomx.org/Birth"}, {"conclusionId": "f-2"}],
 				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
 				""", withNoContent());
 
-		Result result = this.editor.tagSource("token-1", "TEST-AAA", "ref-1", List.of("Birth", "Christening"), REASON);
+		Result result = this.editor.tagSource("token-1", "TEST-AAA", "ref-1", List.of("Birth", "f-2"), REASON);
 
 		assertThat(result.id()).isEqualTo("ref-1");
-		assertThat(Answer.of(result).<List<String>>read("$.before.tags")).containsExactly("Name");
+		assertThat(Answer.of(result).<List<String>>read("$.before.tags")).containsExactly("Name", "f-3");
 	}
 
 	@Test

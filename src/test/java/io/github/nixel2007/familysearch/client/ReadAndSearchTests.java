@@ -94,7 +94,7 @@ class ReadAndSearchTests {
 		answer(TREE + "/sources", """
 				{"persons": [{"id": "ME11-AAA", "sources": [
 				   {"id": "ref-1", "description": "#SRC1-AAA", "descriptionId": "SRC1-AAA",
-				    "tags": [{"resource": "http://gedcomx.org/Name"}, {"resource": "http://gedcomx.org/Birth"}]}]}],
+				    "tags": [{"resource": "http://gedcomx.org/Name"}, {"conclusionId": "f-2"}]}]}],
 				 "sourceDescriptions": [{"id": "SRC1-AAA", "about": "https://example.org/scan",
 				   "titles": [{"value": "Метрическая книга 1907"}], "citations": [{"value": "ГАТО ф. 3"}],
 				   "notes": [{"text": "запись 12"}]}]}
@@ -102,7 +102,7 @@ class ReadAndSearchTests {
 
 		assertThat(this.client.sources("token-1", "ME11-AAA").sources()).containsExactly(new SourceView("ref-1",
 				"SRC1-AAA", "Метрическая книга 1907", "https://example.org/scan", "ГАТО ф. 3", "запись 12",
-				List.of("Name", "Birth")));
+				List.of("Name", "f-2")));
 	}
 
 	@Test

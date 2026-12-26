@@ -369,13 +369,19 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	 * {@code description} is the address of the source and {@code descriptionId} its id,
 	 * which FamilySearch adds in answers. {@code tags} name what the source supports.
 	 */
-	record SourceReference(String id, String description, String descriptionId, List<ResourceReference> tags,
+	record SourceReference(String id, String description, String descriptionId, List<SourceTag> tags,
 			Attribution attribution) {
 
 		SourceReference {
 			tags = orEmpty(tags);
 		}
 
+	}
+
+	/**
+	 * Vital information is named by {@code resource}, any other fact or name by its id.
+	 */
+	record SourceTag(String resource, String conclusionId) {
 	}
 
 	record ResourceReference(String resource, String resourceId) {

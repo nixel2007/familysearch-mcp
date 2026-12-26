@@ -32,6 +32,7 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceReference;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceTag;
 import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
 
 import org.springframework.http.ResponseEntity;
@@ -355,7 +356,7 @@ public class FamilySearchEditor {
 	 */
 	public Result tagSource(String token, String personId, String referenceId, List<String> tags, String reason) {
 		Attribution attribution = attribution(reason);
-		List<ResourceReference> wanted = sourceTags(tags);
+		List<SourceTag> wanted = sourceTags(tags);
 		SourceView attached = attachedSources(token, personId).stream()
 			.filter((source) -> source.referenceId().equals(referenceId))
 			.findFirst()
@@ -373,17 +374,20 @@ public class FamilySearchEditor {
 			.sources(this.http.read("sources of " + personId, () -> this.api.sources(bearer(token), personId)));
 	}
 
-	private static List<ResourceReference> sourceTags(List<String> tags) {
-		if (tags == null) {
-			return List.of();
+	private static List<SourceTag> sourceTags(List<String> tags) {
+		return (tags != null) ? tags.stream().distinct().map(FamilySearchEditor::sourceTag).toList() : List.of();
+	}
+
+	private static SourceTag sourceTag(String tag) {
+		if (SOURCE_TAGS.contains(tag)) {
+			return new SourceTag(GEDCOMX + tag, null);
 		}
-		return tags.stream().distinct().map((tag) -> {
-			if (!SOURCE_TAGS.contains(tag)) {
-				throw new IllegalArgumentException(
-						"FamilySearch has no source tag " + tag + ". Possible: " + String.join(", ", SOURCE_TAGS) + ".");
-			}
-			return new ResourceReference(GEDCOMX + tag, null);
-		}).toList();
+		// Every id has a hyphen, and no fact type does
+		if (tag.contains("-")) {
+			return new SourceTag(null, requireInnerId(tag));
+		}
+		throw new IllegalArgumentException("FamilySearch has no source tag " + tag + ". Possible: "
+				+ String.join(", ", SOURCE_TAGS) + ". For anything else give the id of the fact or name.");
 	}
 
 	public Result addSource(String token, String personId, Source source, List<String> tags, String reason) {
@@ -392,7 +396,7 @@ public class FamilySearchEditor {
 		if (!StringUtils.hasText(source.title())) {
 			throw new IllegalArgumentException("Give the source title.");
 		}
-		List<ResourceReference> supported = sourceTags(tags);
+		List<SourceTag> supported = sourceTags(tags);
 		List<SourceView> sameLink = !StringUtils.hasText(source.url()) ? List.of()
 				: attachedSources(token, personId).stream()
 					.filter((attached) -> source.url().equals(attached.url()))
