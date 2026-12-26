@@ -64,9 +64,10 @@ class MatchesTests {
 					    {"principal": true, "names": [{"nameForms": [{"fullText": "Иоанн Петров"}]}]}]}}}]}
 					""", MediaType.APPLICATION_JSON));
 
-		assertThat(this.client.recordHints("token-1", "ME11-AAA", false, 3).hints())
-			.containsExactly(new RecordHint("RC11-AAA", "Иоанн Петров", "Метрические книги", 3, 0.0157, "Pending",
-					"https://www.familysearch.org/ark:/61903/1:1:RC11-AAA"));
+		MatchesView.RecordHints found = this.client.recordHints("token-1", "ME11-AAA", false, 3);
+
+		assertThat(found.hints()).containsExactly(new RecordHint("RC11-AAA", "Метрические книги", 3, 0.0157, "Pending",
+				"https://www.familysearch.org/ark:/61903/1:1:RC11-AAA"));
 	}
 
 	@Test
