@@ -117,6 +117,13 @@ public class FamilySearchEditor {
 		if (body.saysNothing()) {
 			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
 		}
+		if (factId == null) {
+			List<String> same = ids(this.http.get(token, path, subject).path(kind).path(0).path("facts"),
+					(node) -> Gedcomx.alreadySays(node, body));
+			if (!same.isEmpty()) {
+				return new Result("Nothing added, the same fact is there already", same.getFirst(), null);
+			}
+		}
 		Written written = this.http.post(token, path, document.apply(body), subject);
 		if (factId != null) {
 			return new Result("Fact changed", factId, before);
@@ -132,19 +139,16 @@ public class FamilySearchEditor {
 	 */
 	private String findAdded(String token, String path, String kind, String field, Predicate<JsonNode> added) {
 		try {
-			List<String> ids = this.http.get(token, path, "what was added")
-				.path(kind)
-				.path(0)
-				.path(field)
-				.valueStream()
-				.filter(added)
-				.map((node) -> Gedcomx.text(node.path("id")))
-				.toList();
+			List<String> ids = ids(this.http.get(token, path, "what was added").path(kind).path(0).path(field), added);
 			return (ids.size() == 1) ? ids.getFirst() : null;
 		}
 		catch (FamilySearchException ex) {
 			return null;
 		}
+	}
+
+	private static List<String> ids(JsonNode conclusions, Predicate<JsonNode> condition) {
+		return conclusions.valueStream().filter(condition).map((node) -> Gedcomx.text(node.path("id"))).toList();
 	}
 
 	public Result saveName(String token, String personId, String nameId, Name name, String reason) {
@@ -167,6 +171,13 @@ public class FamilySearchEditor {
 		}
 		requireName(merged.given(), merged.surname());
 		GedcomxDocument.Name body = GedcomxDocument.Name.of(nameId, merged, attribution);
+		if (nameId == null) {
+			List<String> same = ids(this.http.get(token, path, subject).path("persons").path(0).path("names"),
+					(node) -> Gedcomx.alreadySays(node, body));
+			if (!same.isEmpty()) {
+				return new Result("Nothing added, the same name is there already", same.getFirst(), null);
+			}
+		}
 		Written written = this.http.post(token, path, GedcomxDocument.of(Person.change(personId, body)), subject);
 		if (nameId != null) {
 			return new Result("Name changed", nameId, before);

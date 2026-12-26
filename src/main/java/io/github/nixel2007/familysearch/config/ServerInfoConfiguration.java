@@ -35,7 +35,8 @@ class ServerInfoConfiguration {
 
 			Editing. The tree is shared and others see every edit. Check search_tree before creating a person and \
 			get_relatives before adding a relationship. To change a fact, name or note, pass its id, otherwise a \
-			second one appears. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
+			second one appears. Only save_fact, save_couple_fact and save_name are safe to repeat after a failed call: \
+			they add nothing if exactly the same is there already. In reason, name the source the edit rests on. Changing or deleting a fact, a name, \
 			a note or a source returns the previous content in before, so the edit can be undone.
 
 			Undoing. get_changes shows the change history, restore_change takes back one change, restore_person brings \

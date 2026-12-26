@@ -121,6 +121,16 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 					attribution);
 		}
 
+		String part(String type) {
+			return this.nameForms.getFirst()
+				.parts()
+				.stream()
+				.filter((part) -> part.type().equals(GEDCOMX + type))
+				.map(NamePart::value)
+				.findFirst()
+				.orElse(null);
+		}
+
 	}
 
 	record NameForm(String fullText, List<NamePart> parts) {

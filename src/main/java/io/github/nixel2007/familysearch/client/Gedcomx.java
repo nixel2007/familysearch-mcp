@@ -147,7 +147,24 @@ final class Gedcomx {
 	static boolean matches(JsonNode node, GedcomxDocument.Name sent) {
 		PersonView.NameView name = name(node);
 		return Objects.equals(name.type(), shortType(sent.type()))
-				&& Objects.equals(name.fullText(), sent.nameForms().getFirst().fullText());
+				&& Objects.equals(name.fullText(), sent.nameForms().getFirst().fullText())
+				&& Objects.equals(name.given(), sent.part("Given"))
+				&& Objects.equals(name.surname(), sent.part("Surname"));
+	}
+
+	/**
+	 * Whether adding this fact would change nothing, so that a repeated request does not
+	 * leave a second copy.
+	 */
+	static boolean alreadySays(JsonNode node, GedcomxDocument.Fact sent) {
+		String formal = (sent.date() != null) ? sent.date().formal() : null;
+		return matches(node, sent)
+				&& (formal == null || formal.equals(text(node.path("date").path("formal"))));
+	}
+
+	static boolean alreadySays(JsonNode node, GedcomxDocument.Name sent) {
+		return matches(node, sent)
+				&& (sent.preferred() == null || sent.preferred() == node.path("preferred").asBoolean(false));
 	}
 
 	static EditView.Source source(JsonNode description) {

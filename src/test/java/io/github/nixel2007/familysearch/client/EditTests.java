@@ -88,7 +88,58 @@ class EditTests {
 	}
 
 	@Test
+	void repeatedFactIsNotAddedTwice() {
+		readCurrent();
+		readCurrent();
+
+		Result repeated = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("Birth", "1900", "+1900", "Тула", null), REASON);
+		Result withoutFormalDate = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("Birth", "1900", null, "Тула", null), REASON);
+
+		assertThat(repeated.id()).isEqualTo("f-1");
+		assertThat(repeated.done()).contains("already");
+		assertThat(withoutFormalDate.id()).isEqualTo("f-1");
+	}
+
+	@Test
+	void factThatSaysMoreIsAdded() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://gedcomx.org/Birth",
+				  "date": {"original": "1900", "formal": "+1900-05"}, "place": {"original": "Тула"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", created(HttpHeaders.LOCATION, PERSON + "/conclusions/f-9"));
+
+		assertThat(this.editor
+			.saveFact("token-1", "TEST-AAA", null, new Fact("Birth", "1900", "+1900-05", "Тула", null), REASON)
+			.id()).isEqualTo("f-9");
+	}
+
+	@Test
+	void repeatedNameIsNotAddedTwice() {
+		readCurrent();
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/BirthName", "preferred": false,
+				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
+				    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
+				""", created(HttpHeaders.LOCATION, PERSON + "/conclusions/n-9"));
+
+		Result repeated = this.editor.saveName("token-1", "TEST-AAA", null,
+				new Name("BirthName", "Тест", "Проверкин", null), REASON);
+		Result notPreferred = this.editor.saveName("token-1", "TEST-AAA", null,
+				new Name("BirthName", "Тест", "Проверкин", false), REASON);
+
+		assertThat(repeated.id()).isEqualTo("n-1");
+		assertThat(repeated.done()).contains("already");
+		assertThat(notPreferred.id()).isEqualTo("n-9");
+	}
+
+	@Test
 	void addsFactAndReturnsItsId() {
+		readCurrent();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "data:,%D0%A1%D0%BE%D1%81%D0%BB%D0%BE%D0%B2%D0%B8%D0%B5",
 				  "value": "крестьянин", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
@@ -102,6 +153,7 @@ class EditTests {
 
 	@Test
 	void addsBiographyAsLifeSketch() {
+		readCurrent();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://familysearch.org/v1/LifeSketch",
 				  "value": "Родился в Туле.", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
@@ -120,6 +172,7 @@ class EditTests {
 
 	@Test
 	void addsNameAndFindsItsId() {
+		readCurrent();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/MarriedName",
 				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [{"fullText": "Проба",
@@ -141,6 +194,7 @@ class EditTests {
 
 	@Test
 	void addedFactIsReportedEvenWhenItsIdCannotBeRead() {
+		readCurrent();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://gedcomx.org/Occupation",
 				  "value": "токарь", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
