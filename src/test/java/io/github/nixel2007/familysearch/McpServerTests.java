@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import io.github.nixel2007.familysearch.client.FamilySearchException;
 import io.github.nixel2007.familysearch.client.PersonView;
 import org.junit.jupiter.api.Test;
 
@@ -161,16 +162,51 @@ class McpServerTests {
 			.andExpect(status().isUnauthorized());
 	}
 
-	private void uploadToken() throws Exception {
-		String page = this.mvc.perform(get("/session").with(user("owner")))
+	@Test
+	void uploadExplainsWhyTokenWasRefused() throws Exception {
+		given(this.familySearch.currentUser(TOKEN))
+			.willThrow(new FamilySearchException(FamilySearchException.Reason.SESSION_EXPIRED, "It has expired"));
+		String key = uploadKey();
+
+		this.mvc
+			.perform(post("/api/session").header("X-Upload-Key", key)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\": \"bad token\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.detail", containsString("fssessionid")));
+		this.mvc
+			.perform(post("/api/session").header("X-Upload-Key", key)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(tokenJson()))
+			.andExpect(status().isBadGateway())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.detail").value("It has expired"));
+	}
+
+	@Test
+	void userscriptIsReadyToInstall() throws Exception {
+		assertThat(sessionPage()).contains("// @connect      localhost", "url: 'http://localhost/api/session'")
+			.doesNotContain("${");
+	}
+
+	private String sessionPage() throws Exception {
+		return HtmlUtils.htmlUnescape(this.mvc.perform(get("/session").with(user("owner")))
+			.andExpect(header().string("Referrer-Policy", "no-referrer"))
 			.andReturn()
 			.getResponse()
-			.getContentAsString(StandardCharsets.UTF_8);
-		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})")
-			.matcher(HtmlUtils.htmlUnescape(page));
+			.getContentAsString(StandardCharsets.UTF_8));
+	}
+
+	private String uploadKey() throws Exception {
+		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})").matcher(sessionPage());
 		assertThat(key.find()).as("upload key in the userscript").isTrue();
+		return key.group(1);
+	}
+
+	private void uploadToken() throws Exception {
 		this.mvc
-			.perform(post("/api/session").header("X-Upload-Key", key.group(1))
+			.perform(post("/api/session").header("X-Upload-Key", uploadKey())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(tokenJson()))
 			.andExpect(status().isOk())
