@@ -75,8 +75,9 @@ class HistoryTests {
 		assertThat(birth.date()).isEqualTo(Instant.ofEpochMilli(1760366765469L));
 		assertThat(birth.author()).isEqualTo("nixel2007");
 		assertThat(birth.reason()).isEqualTo("Метрика");
-		assertThat(birth.before()).contains("1900");
-		assertThat(birth.after()).contains("1901");
+		assertThat(Answer.of(birth).<String>read("$.before.fact.type")).isEqualTo("Birth");
+		assertThat(Answer.of(birth).<String>read("$.before.fact.date")).isEqualTo("1900");
+		assertThat(Answer.of(birth).<String>read("$.after.fact.date")).isEqualTo("1901");
 		assertThat(birth.restorable()).isTrue();
 		Change source = view.changes().getLast();
 		assertThat(source.id()).isEqualTo("c-2_0_0");

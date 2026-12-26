@@ -27,7 +27,7 @@ public final class EditView {
 	/**
 	 * {@code before} is the previous content, so that the edit can be undone.
 	 */
-	public record Result(String done, String id, String before) {
+	public record Result(String done, String id, Content before) {
 	}
 
 }

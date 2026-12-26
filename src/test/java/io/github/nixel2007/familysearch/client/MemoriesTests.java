@@ -116,7 +116,8 @@ class MemoriesTests {
 			.andExpect(method(HttpMethod.DELETE))
 			.andRespond(withNoContent());
 
-		assertThat(this.memories.delete("token-1", "12345", "Ошибка").before()).contains("Скан 1907");
+		assertThat(Answer.of(this.memories.delete("token-1", "12345", "Ошибка")).<String>read("$.before.memory.title"))
+			.isEqualTo("Скан 1907");
 	}
 
 }

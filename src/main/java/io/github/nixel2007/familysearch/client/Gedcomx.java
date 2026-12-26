@@ -124,13 +124,10 @@ final class Gedcomx {
 				name.fullText(), Boolean.TRUE.equals(name.preferred()));
 	}
 
-	/**
-	 * A fact or a name as one line, to tell what was there before an edit.
-	 */
-	static String describe(Conclusion conclusion) {
+	static Content content(Conclusion conclusion) {
 		return switch (conclusion) {
-			case Name name -> name(name).toString();
-			case Fact fact -> fact(fact).toString();
+			case Name name -> Content.of(name(name));
+			case Fact fact -> Content.of(fact(fact));
 		};
 	}
 
@@ -207,8 +204,8 @@ final class Gedcomx {
 		String restoreId = restoreId(entry.links().restore());
 		return new Change((restoreId != null) ? restoreId : entry.id(), entry.title(), entry.updated(),
 				entry.contributors().stream().findFirst().map(Contributor::name).orElse(null), info.reason(),
-				document.person(info.beforeId()).map(Gedcomx::conclusions).orElse(null),
-				document.person(info.afterId()).map(Gedcomx::conclusions).orElse(null), restoreId != null);
+				document.person(info.beforeId()).flatMap(Gedcomx::changed).orElse(null),
+				document.person(info.afterId()).flatMap(Gedcomx::changed).orElse(null), restoreId != null);
 	}
 
 	/**
@@ -223,14 +220,14 @@ final class Gedcomx {
 	}
 
 	/**
-	 * Everything the history says about a person at one moment, or {@code null}.
+	 * One entry of the history is about one thing, so the person in it has only a name, a
+	 * fact or a sex.
 	 */
-	private static String conclusions(Person person) {
-		String conclusions = Stream
-			.concat(Stream.<Conclusion>concat(person.names().stream(), person.facts().stream()).map(Gedcomx::describe),
-					Stream.ofNullable(shortType(person.sexType())))
-			.collect(Collectors.joining("; "));
-		return conclusions.isEmpty() ? null : conclusions;
+	private static Optional<Content> changed(Person person) {
+		return Stream
+			.concat(Stream.<Conclusion>concat(person.names().stream(), person.facts().stream()).map(Gedcomx::content),
+					Stream.ofNullable(shortType(person.sexType())).map(Content::ofSex))
+			.findFirst();
 	}
 
 	static List<MemoryView> memories(GedcomxDocument document) {

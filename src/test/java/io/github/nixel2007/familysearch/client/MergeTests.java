@@ -1,7 +1,9 @@
 package io.github.nixel2007.familysearch.client;
 
 import java.util.List;
+import java.util.Map;
 
+import com.jayway.jsonpath.DocumentContext;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.MergeView.Choices;
 import io.github.nixel2007.familysearch.client.MergeView.Item;
@@ -75,14 +77,14 @@ class MergeTests {
 
 		assertThat(view.allowed()).isTrue();
 		assertThat(view.obstacle()).isNull();
-		assertThat(view.onlyInSurvivor()).singleElement()
-			.satisfies((item) -> assertThat(item.content()).contains("Residence", "Тула"));
 		assertThat(view.onlyInDuplicate()).extracting(Item::id).containsExactly("d-1", "d-2");
 		assertThat(view.onlyInDuplicate().getLast()).isEqualTo(new Item("d-2", "source-references", null));
-		assertThat(view.conflicts()).hasSize(2);
-		assertThat(view.conflicts().getFirst().survivor().content()).contains("Калуга");
-		assertThat(view.conflicts().getFirst().duplicate().content()).contains("Одоев");
-		assertThat(view.conflicts().getLast().survivor().content()).isEqualTo("Male");
+		DocumentContext answer = Answer.of(view);
+		assertThat(answer.<Object>read("$.onlyInSurvivor[*].content.fact.type")).asList().containsExactly("Residence");
+		assertThat(answer.<Object>read("$.onlyInSurvivor[*].content.fact.place")).asList().containsExactly("Тула");
+		assertThat(answer.<String>read("$.conflicts[0].survivor.content.fact.place")).isEqualTo("Калуга");
+		assertThat(answer.<String>read("$.conflicts[0].duplicate.content.fact.place")).isEqualTo("Одоев");
+		assertThat(answer.<Object>read("$.conflicts[1].survivor.content")).isEqualTo(Map.of("sex", "Male"));
 	}
 
 	@Test

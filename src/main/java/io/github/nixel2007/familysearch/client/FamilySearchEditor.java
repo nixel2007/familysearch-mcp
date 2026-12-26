@@ -151,13 +151,13 @@ public class FamilySearchEditor {
 			Function<GedcomxDocument.Fact, GedcomxDocument> document) {
 		Attribution attribution = attribution(reason);
 		String subject = "fact of " + owner.id();
-		String before = null;
+		Content before = null;
 		String type = (fact.type() != null) ? factType(fact.type()) : null;
 		Fact merged = fact;
 		if (factId != null) {
 			GedcomxDocument.Fact old = byId(owner.facts().apply(subject), factId)
 				.orElseThrow(() -> FamilySearchHttp.notFound("fact " + factId + " of " + owner.id()));
-			before = Gedcomx.describe(old);
+			before = Gedcomx.content(old);
 			type = (type != null) ? type : old.type();
 			merged = merge(old, fact);
 		}
@@ -209,12 +209,12 @@ public class FamilySearchEditor {
 		Attribution attribution = attribution(reason);
 		requireId(personId);
 		String subject = "name of " + personId;
-		String before = null;
+		Content before = null;
 		Name merged = new Name(nameType(name.type()), name.given(), name.surname(), name.preferred());
 		if (nameId != null) {
 			GedcomxDocument.Name old = byId(readPerson(token, personId, subject).names(), nameId)
 				.orElseThrow(() -> FamilySearchHttp.notFound("name " + nameId + " of " + personId));
-			before = Gedcomx.describe(old);
+			before = Gedcomx.content(old);
 			merged = new Name((merged.type() != null) ? merged.type() : old.type(),
 					(name.given() != null) ? name.given() : old.part("Given"),
 					(name.surname() != null) ? name.surname() : old.part("Surname"),
@@ -258,7 +258,7 @@ public class FamilySearchEditor {
 			.orElseThrow(() -> FamilySearchHttp.notFound(subject));
 		this.http.write(subject,
 				() -> this.api.deleteConclusion(bearer(token), encoded(reason), personId, conclusionId));
-		return new Result("Deleted", conclusionId, Gedcomx.describe(old));
+		return new Result("Deleted", conclusionId, Gedcomx.content(old));
 	}
 
 	public Result linkParents(String token, String childId, String parent1Id, String parent1Type, String parent2Id,
@@ -333,7 +333,7 @@ public class FamilySearchEditor {
 		GedcomxDocument document = GedcomxDocument.of(SourceDescription.of(descriptionId, merged, attribution));
 		this.http.write("source " + descriptionId,
 				() -> this.api.changeSource(bearer(token), descriptionId, document));
-		return new Result("Source changed", descriptionId, current.toString());
+		return new Result("Source changed", descriptionId, Content.of(current));
 	}
 
 	public Result detachSource(String token, String personId, String referenceId, String reason) {
@@ -350,7 +350,7 @@ public class FamilySearchEditor {
 		Source current = readSource(token, descriptionId);
 		this.http.write("source " + descriptionId,
 				() -> this.api.deleteSource(bearer(token), encoded(reason), descriptionId));
-		return new Result("Source deleted", descriptionId, current.toString());
+		return new Result("Source deleted", descriptionId, Content.of(current));
 	}
 
 	private Source readSource(String token, String descriptionId) {
@@ -371,7 +371,7 @@ public class FamilySearchEditor {
 					() -> this.api.createNote(bearer(token), personId, body));
 			return new Result("Note added", written.id(), null);
 		}
-		String before = readNote(token, personId, noteId).toString();
+		Content before = Content.of(readNote(token, personId, noteId));
 		this.http.write("note of " + personId, () -> this.api.changeNote(bearer(token), personId, noteId, body));
 		return new Result("Note changed", noteId, before);
 	}
@@ -388,7 +388,7 @@ public class FamilySearchEditor {
 
 	public Result deleteNote(String token, String personId, String noteId, String reason) {
 		requireReason(reason);
-		String before = readNote(token, personId, noteId).toString();
+		Content before = Content.of(readNote(token, personId, noteId));
 		this.http.write("note of " + personId,
 				() -> this.api.deleteNote(bearer(token), encoded(reason), personId, noteId));
 		return new Result("Note deleted", noteId, before);
