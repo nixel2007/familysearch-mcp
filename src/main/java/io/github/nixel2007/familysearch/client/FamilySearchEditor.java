@@ -173,8 +173,8 @@ public class FamilySearchEditor {
 		if (parent1Id == null && parent2Id == null) {
 			throw new IllegalArgumentException("Give at least one parent.");
 		}
-		ChildAndParents body = new ChildAndParents(reference(parent1Id), parentFacts(parent1Id, parent1Type),
-				reference(parent2Id), parentFacts(parent2Id, parent2Type), reference(childId), attribution);
+		ChildAndParents body = new ChildAndParents(parentReference(parent1Id), parentFacts(parent1Id, parent1Type),
+				parentReference(parent2Id), parentFacts(parent2Id, parent2Type), reference(childId), attribution);
 		Written written = this.http.post(token, TREE + "/relationships", GedcomxDocument.of(body),
 				"linking parents of " + childId);
 		return new Result("Parents linked", written.id(), null);
@@ -284,8 +284,12 @@ public class FamilySearchEditor {
 		return List.of(GedcomxDocument.Fact.ofType(GEDCOMX + type));
 	}
 
+	private static ResourceReference parentReference(String parentId) {
+		return (parentId != null) ? reference(parentId) : null;
+	}
+
 	private static ResourceReference reference(String personId) {
-		return (personId != null) ? new ResourceReference(API + person(personId), personId) : null;
+		return new ResourceReference(API + person(personId), personId);
 	}
 
 	private static Attribution attribution(String reason) {
