@@ -21,7 +21,6 @@ import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegi
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The address of a document comes from a stranger, so the request must not reach the
@@ -64,9 +63,16 @@ class AgentDocumentsTests {
 	void addressInsideTheNetworkIsNotRequested(String host) {
 		AgentDocuments documents = new AgentDocuments();
 
-		assertThatThrownBy(() -> documents.resolve(address(host, "/document"))).isNotNull();
+		assertThatExceptionOfType(InvalidClientMetadataException.class)
+			.isThrownBy(() -> documents.resolve(address(host, "/document")));
 
 		assertThat(this.requested).isEmpty();
+	}
+
+	@Test
+	void addressWithoutAHostIsRefused() {
+		assertThatExceptionOfType(InvalidClientMetadataException.class)
+			.isThrownBy(() -> new AgentDocuments().resolve(URI.create("https:/document")));
 	}
 
 	@Test
