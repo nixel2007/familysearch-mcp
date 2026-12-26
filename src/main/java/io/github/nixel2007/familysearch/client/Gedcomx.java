@@ -34,16 +34,10 @@ final class Gedcomx {
 
 	static PersonView person(String personId, JsonNode person) {
 		JsonNode display = person.path("display");
-		List<String> otherNames = new ArrayList<>();
-		for (JsonNode name : person.path("names")) {
-			String fullText = fullText(name);
-			if (fullText != null && !name.path("preferred").asBoolean(false)) {
-				otherNames.add(fullText);
-			}
-		}
+		List<PersonView.NameView> names = new ArrayList<>();
 		String id = person.path("id").asString(personId);
 		return new PersonView(id, text(display.path("name")), text(display.path("gender")),
-				person.path("living").asBoolean(false), text(display.path("lifespan")), otherNames,
+				person.path("living").asBoolean(false), text(display.path("lifespan")), names,
 				facts(person.path("facts")), personUrl(id));
 	}
 

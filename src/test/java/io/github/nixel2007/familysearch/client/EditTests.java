@@ -1,0 +1,336 @@
+package io.github.nixel2007.familysearch.client;
+
+import io.github.nixel2007.familysearch.client.EditView.Fact;
+import io.github.nixel2007.familysearch.client.EditView.Name;
+import io.github.nixel2007.familysearch.client.EditView.NewPerson;
+import io.github.nixel2007.familysearch.client.EditView.Result;
+import io.github.nixel2007.familysearch.client.EditView.Source;
+import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
+import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+class EditTests {
+
+	private static final String API = "https://api.familysearch.org/platform";
+
+	private static final String PERSON = API + "/tree/persons/TEST-AAA";
+
+	private static final String REASON = "Проверка сервера";
+
+	private static final String CURRENT = """
+			{"persons": [{"id": "TEST-AAA",
+			  "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
+			    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+			     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
+			  "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+			    "date": {"original": "1900", "formal": "+1900"}, "place": {"original": "Тула"}}]}]}
+			""";
+
+	private MockRestServiceServer familySearch;
+
+	private FamilySearchEditor editor;
+
+	@BeforeEach
+	void setUp() {
+		RestClient.Builder builder = RestClient.builder().baseUrl("https://api.familysearch.org");
+		this.familySearch = MockRestServiceServer.bindTo(builder).build();
+		this.editor = new FamilySearchEditor(builder.build());
+	}
+
+	@AfterEach
+	void everyExpectedCallIsMade() {
+		this.familySearch.verify();
+	}
+
+	@Test
+	void createsPerson() {
+		write(HttpMethod.POST, API + "/tree/persons", """
+				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
+				  "attribution": {"changeMessage": "Проверка сервера"},
+				  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
+				    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
+				  "facts": [{"type": "http://gedcomx.org/Birth", "date": {"original": "1900", "formal": "+1900"},
+				    "place": {"original": "Тула"}}]}]}
+				""", created("X-Entity-Id", "TEST-AAA"));
+
+		Result result = this.editor.createPerson("token-1", new NewPerson("Тест", "Проверкин", "Male", true,
+				new Fact(null, "1900", "+1900", "Тула", null), null), REASON);
+
+		assertThat(result.id()).isEqualTo("TEST-AAA");
+	}
+
+	@Test
+	void addsFactAndReturnsItsId() {
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "data:,%D0%A1%D0%BE%D1%81%D0%BB%D0%BE%D0%B2%D0%B8%D0%B5",
+				  "value": "крестьянин", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", created(HttpHeaders.LOCATION, PERSON + "/conclusions/f-9"));
+
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("Сословие", null, null, null, "крестьянин"), REASON);
+
+		assertThat(result.id()).isEqualTo("f-9");
+	}
+
+	@Test
+	void addsBiographyAsLifeSketch() {
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"type": "http://familysearch.org/v1/LifeSketch",
+				  "value": "Родился в Туле.", "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.saveFact("token-1", "TEST-AAA", null, new Fact("LifeSketch", null, null, null, "Родился в Туле."),
+				REASON);
+	}
+
+	@Test
+	void changesOnlyGivenFieldsOfFactAndRemembersTheOld() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "date": {"original": "1901", "formal": "+1901"}, "place": {"original": "Тула"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, "1901", "+1901", null, null),
+				REASON);
+
+		assertThat(result.before()).contains("Birth", "1900", "Тула");
+	}
+
+	@Test
+	void changedDateDropsStaleFormalDateAndEmptyTextClearsField() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "date": {"original": "около 1901"}, "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, "около 1901", null, "", null), REASON);
+	}
+
+	@Test
+	void changesNameKeepingItsOtherPart() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
+				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
+				    {"fullText": "Тест Иванович Проверкин", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Тест Иванович"},
+				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
+				new Name(null, "Тест Иванович", null, null), REASON);
+
+		assertThat(result.before()).contains("Тест Проверкин");
+	}
+
+	@Test
+	void setsSex() {
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "gender": {"type": "http://gedcomx.org/Female",
+				  "attribution": {"changeMessage": "Проверка сервера"}}}]}
+				""", withNoContent());
+
+		this.editor.setSex("token-1", "TEST-AAA", "Female", REASON);
+	}
+
+	@Test
+	void deletesFactWithReadableReasonAndRemembersIt() {
+		readCurrent();
+		delete(PERSON + "/conclusions/f-1").andRespond(withNoContent());
+
+		assertThat(this.editor.deleteConclusion("token-1", "TEST-AAA", "f-1", REASON).before()).contains("Birth",
+				"1900");
+	}
+
+	@Test
+	void refusesToDeleteUnknownConclusion() {
+		readCurrent();
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.deleteConclusion("token-1", "TEST-AAA", "f-404", REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+	}
+
+	@Test
+	void linksParentsWithKindOfRelation() {
+		write(HttpMethod.POST, API + "/tree/relationships", """
+				{"childAndParentsRelationships": [{
+				  "parent1": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-BBB", "resourceId": "TEST-BBB"},
+				  "parent1Facts": [{"type": "http://gedcomx.org/AdoptiveParent"}],
+				  "child": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-AAA", "resourceId": "TEST-AAA"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", created("X-Entity-Id", "REL1-AAA"));
+
+		assertThat(
+				this.editor.linkParents("token-1", "TEST-AAA", "TEST-BBB", "AdoptiveParent", null, null, REASON).id())
+			.isEqualTo("REL1-AAA");
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.linkParents("token-1", "TEST-AAA", null, null, null, null, REASON));
+	}
+
+	@Test
+	void linksSpousesAndEditsMarriage() {
+		write(HttpMethod.POST, API + "/tree/relationships", """
+				{"relationships": [{"type": "http://gedcomx.org/Couple",
+				  "person1": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-AAA", "resourceId": "TEST-AAA"},
+				  "person2": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-BBB", "resourceId": "TEST-BBB"},
+				  "facts": [{"type": "http://gedcomx.org/Marriage", "date": {"original": "1935"}}],
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", created("X-Entity-Id", "CPL1-AAA"));
+		read(API + "/tree/couple-relationships/CPL1-AAA", """
+				{"relationships": [{"id": "CPL1-AAA", "facts": [
+				  {"id": "m-1", "type": "http://gedcomx.org/Marriage", "date": {"original": "1935"}}]}]}
+				""");
+		write(HttpMethod.POST, API + "/tree/couple-relationships/CPL1-AAA", """
+				{"relationships": [{"id": "CPL1-AAA", "facts": [{"id": "m-1", "type": "http://gedcomx.org/Marriage",
+				  "date": {"original": "1935"}, "place": {"original": "Тула"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.linkSpouses("token-1", "TEST-AAA", "TEST-BBB", new Fact(null, "1935", null, null, null), REASON);
+		this.editor.saveCoupleFact("token-1", "CPL1-AAA", "m-1", new Fact(null, null, null, "Тула", null), REASON);
+	}
+
+	@Test
+	void deletesRelationshipsAndPerson() {
+		delete(API + "/tree/child-and-parents-relationships/REL1-AAA").andRespond(withNoContent());
+		delete(API + "/tree/couple-relationships/CPL1-AAA").andRespond(withNoContent());
+		delete(PERSON).andRespond(withNoContent());
+
+		this.editor.deleteRelationship("token-1", "parents", "REL1-AAA", REASON);
+		this.editor.deleteRelationship("token-1", "couple", "CPL1-AAA", REASON);
+		this.editor.deletePerson("token-1", "TEST-AAA", REASON);
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.deleteRelationship("token-1", "friends", "CPL1-AAA", REASON));
+	}
+
+	@Test
+	void createsSourceThenAttachesIt() {
+		String description = API + "/sources/descriptions/SRC1-AAA";
+		write(HttpMethod.POST, API + "/sources/descriptions", """
+				{"sourceDescriptions": [{"titles": [{"value": "Метрическая книга"}], "about": "https://example.org/1",
+				  "citations": [{"value": "ГАТО ф. 3"}], "notes": [{"text": "запись 12"}],
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", created(HttpHeaders.LOCATION, description + "?flag=fsh"));
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "sources": [
+				  {"description": "https://api.familysearch.org/platform/sources/descriptions/SRC1-AAA",
+				   "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.addSource("token-1", "TEST-AAA",
+				new Source("Метрическая книга", "https://example.org/1", "ГАТО ф. 3", "запись 12"), REASON);
+
+		assertThat(result.id()).isEqualTo("SRC1-AAA");
+	}
+
+	@Test
+	void changesSourceKeepingOtherFieldsAndDetachesIt() {
+		read(API + "/sources/descriptions/SRC1-AAA", """
+				{"sourceDescriptions": [{"id": "SRC1-AAA", "about": "https://example.org/1",
+				  "titles": [{"value": "Старое"}], "citations": [{"value": "ГАТО ф. 3"}]}]}
+				""");
+		write(HttpMethod.POST, API + "/sources/descriptions/SRC1-AAA", """
+				{"sourceDescriptions": [{"id": "SRC1-AAA", "about": "https://example.org/1",
+				  "titles": [{"value": "Новое"}], "citations": [{"value": "ГАТО ф. 3"}],
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", withNoContent());
+		delete(PERSON + "/source-references/ref-1").andRespond(withNoContent());
+
+		assertThat(this.editor
+			.saveSource("token-1", "SRC1-AAA", new Source("Новое", null, null, null), REASON)
+			.before()).contains("Старое");
+		this.editor.detachSource("token-1", "TEST-AAA", "ref-1", REASON);
+	}
+
+	@Test
+	void addsChangesAndDeletesNotes() {
+		String body = """
+				{"persons": [{"id": "TEST-AAA", "notes": [{%s"subject": "Тема", "text": "Текст",
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""";
+		write(HttpMethod.POST, PERSON + "/notes", body.formatted(""),
+				created(HttpHeaders.LOCATION, PERSON + "/notes/note-1"));
+		write(HttpMethod.POST, PERSON + "/notes/note-1", body.formatted("\"id\": \"note-1\", "), withNoContent());
+		delete(PERSON + "/notes/note-1").andRespond(withNoContent());
+
+		assertThat(this.editor.saveNote("token-1", "TEST-AAA", null, "Тема", "Текст", REASON).id())
+			.isEqualTo("note-1");
+		this.editor.saveNote("token-1", "TEST-AAA", "note-1", "Тема", "Текст", REASON);
+		this.editor.deleteNote("token-1", "TEST-AAA", "note-1", REASON);
+	}
+
+	@Test
+	void passesOnWhyFamilySearchRejectedTheChange() {
+		this.familySearch.expect(requestTo(PERSON))
+			.andRespond(withStatus(HttpStatus.BAD_REQUEST).header("Warning", "199 FamilySearch \"Invalid date\""));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.setSex("token-1", "TEST-AAA", "Male", REASON))
+			.withMessageContaining("Invalid date")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.REJECTED));
+	}
+
+	@Test
+	void nothingIsWrittenWithoutReasonOrWithDangerousId() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.deletePerson("token-1", "TEST-AAA", " "));
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.deleteNote("token-1", "TEST-AAA", "../../TEST-BBB", REASON));
+	}
+
+	private void readCurrent() {
+		read(PERSON, CURRENT);
+	}
+
+	private void read(String url, String body) {
+		this.familySearch.expect(requestTo(url))
+			.andExpect(method(HttpMethod.GET))
+			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+	}
+
+	private void write(HttpMethod method, String url, String body, ResponseCreator response) {
+		this.familySearch.expect(requestTo(url))
+			.andExpect(method(method))
+			.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer token-1"))
+			.andExpect(header(HttpHeaders.CONTENT_TYPE, "application/x-fs-v1+json"))
+			.andExpect(content().json(body, org.springframework.test.json.JsonCompareMode.STRICT))
+			.andRespond(response);
+	}
+
+	private ResponseActions delete(String url) {
+		return this.familySearch.expect(requestTo(url))
+			.andExpect(method(HttpMethod.DELETE))
+			.andExpect(header("X-Reason", "Proverka servera"));
+	}
+
+	private static ResponseCreator created(String header, String value) {
+		return withStatus(HttpStatus.CREATED).header(header, value);
+	}
+
+}

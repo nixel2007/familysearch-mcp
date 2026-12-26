@@ -70,7 +70,8 @@ class ReadAndSearchTests {
 				   "parent1Facts": [{"type": "http://gedcomx.org/BiologicalParent"}]},
 				  {"id": "REL2-AAA", "child": {"resourceId": "SN11-AAA"}, "parent1": {"resourceId": "ME11-AAA"},
 				   "parent2": {"resourceId": "WF11-AAA"}},
-				  {"id": "REL3-AAA", "child": {"resourceId": "BR11-AAA"}, "parent1": {"resourceId": "FA11-AAA"}}]}
+				  {"id": "REL3-AAA", "child": {"resourceId": "BR11-AAA"}, "parent1": {"resourceId": "FA11-AAA"}},
+				  {"id": "REL4-AAA", "child": {"resourceId": "FA11-AAA"}, "parent1": {"resourceId": "GF11-AAA"}}]}
 				""");
 
 		RelativesView family = this.client.relatives("token-1", "ME11-AAA");
@@ -173,7 +174,8 @@ class ReadAndSearchTests {
 	void searchesRecordsOnTheWebsiteService() {
 		this.familySearch
 			.expect(query("/service/search/hr/v2/personas", "q.surname=Грызлов", "q.birthLikeDate.from=1905",
-					"q.birthLikeDate.to=1909", "f.collectionId=1469151", "count=10"))
+					"q.birthLikeDate.to=1909", "f.collectionId=1469151", "m.queryRequireDefault=on",
+					"count=10"))
 			.andRespond(withSuccess("""
 					{"results": 42, "entries": [{"id": "RC11-AAA", "content": {"gedcomx": {
 					  "persons": [
@@ -199,7 +201,7 @@ class ReadAndSearchTests {
 
 	@Test
 	void saysPlainlyWhenRecordSearchIsClosedForServers() {
-		this.familySearch.expect(query("/service/search/hr/v2/personas", "q.surname=Грызлов", "count=10"))
+		this.familySearch.expect(query("/service/search/hr/v2/personas", "q.surname=Грызлов", "m.queryRequireDefault=on", "count=10"))
 			.andRespond(withStatus(HttpStatus.FORBIDDEN));
 
 		assertThatExceptionOfType(FamilySearchException.class)
