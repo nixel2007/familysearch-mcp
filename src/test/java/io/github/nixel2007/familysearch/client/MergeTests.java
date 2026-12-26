@@ -39,7 +39,9 @@ class MergeTests {
 			  "duplicateResources": [{"resource": "%1$sTEST-BBB/conclusions/d-1"},
 			    {"resource": "%1$sTEST-BBB/source-references/d-2"}],
 			  "conflictingResources": [{"survivorResource": {"resource": "%1$sTEST-AAA/conclusions/s-3"},
-			    "duplicateResource": {"resource": "%1$sTEST-BBB/conclusions/d-3"}}]}]}
+			    "duplicateResource": {"resource": "%1$sTEST-BBB/conclusions/d-3"}},
+			   {"survivorResource": {"resource": "%1$sTEST-AAA/conclusions/TEST-AAA-sex"},
+			    "duplicateResource": {"resource": "%1$sTEST-BBB/conclusions/TEST-BBB-sex"}}]}]}
 			""".formatted(PERSONS);
 
 	private MockRestServiceServer familySearch;
@@ -73,10 +75,10 @@ class MergeTests {
 			.satisfies((item) -> assertThat(item.content()).contains("Residence", "Тула"));
 		assertThat(view.onlyInDuplicate()).extracting(Item::id).containsExactly("d-1", "d-2");
 		assertThat(view.onlyInDuplicate().getLast()).isEqualTo(new Item("d-2", "source-references", null));
-		assertThat(view.conflicts()).singleElement().satisfies((conflict) -> {
-			assertThat(conflict.survivor().content()).contains("Калуга");
-			assertThat(conflict.duplicate().content()).contains("Одоев");
-		});
+		assertThat(view.conflicts()).hasSize(2);
+		assertThat(view.conflicts().getFirst().survivor().content()).contains("Калуга");
+		assertThat(view.conflicts().getFirst().duplicate().content()).contains("Одоев");
+		assertThat(view.conflicts().getLast().survivor().content()).isEqualTo("Male");
 	}
 
 	@Test
@@ -159,9 +161,9 @@ class MergeTests {
 	private static String person(String id, String fact1, String type1, String place1, String fact2, String type2,
 			String place2) {
 		return """
-				{"persons": [{"id": "%s", "facts": [
-				  {"id": "%s", "type": "http://gedcomx.org/%s", "place": {"original": "%s"}},
-				  {"id": "%s", "type": "http://gedcomx.org/%s", "place": {"original": "%s"}}]}]}
+				{"persons": [{"id": "%1$s", "gender": {"id": "%1$s-sex", "type": "http://gedcomx.org/Male"}, "facts": [
+				  {"id": "%2$s", "type": "http://gedcomx.org/%3$s", "place": {"original": "%4$s"}},
+				  {"id": "%5$s", "type": "http://gedcomx.org/%6$s", "place": {"original": "%7$s"}}]}]}
 				""".formatted(id, fact1, type1, place1, fact2, type2, place2);
 	}
 

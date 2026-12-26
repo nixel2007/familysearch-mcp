@@ -29,8 +29,9 @@ class MergeTools {
 
 	@McpTool(name = "compare_people", title = "Compare two people",
 			description = "Shows whether two people can be merged as duplicates and what the merge would do: what only "
-					+ "one of them has and where they conflict. Changes nothing. For relationships, sources and "
-					+ "notes only the id is given; look it up with get_relatives, get_sources or get_notes.",
+					+ "one of them has and where they conflict. Changes nothing. For relationships and "
+					+ "sources only the id is given; look it up with get_relatives or get_sources. Notes are not "
+					+ "listed: FamilySearch moves them to the survivor by itself.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	MergeView comparePeople(@McpToolParam(description = SURVIVOR, required = true) String survivorId,
 			@McpToolParam(description = DUPLICATE, required = true) String duplicateId) {

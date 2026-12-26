@@ -318,7 +318,7 @@ final class Gedcomx {
 		return node.isMissingNode() || node.isNull() ? null : node.asString();
 	}
 
-	private static String shortType(String type) {
+	static String shortType(String type) {
 		if (type == null) {
 			return null;
 		}

@@ -115,7 +115,7 @@ public class FamilySearchMerge {
 	}
 
 	/**
-	 * Names and facts of a person by id, in words.
+	 * Names, facts and the sex of a person by id, in words.
 	 */
 	private Map<String, String> conclusions(String token, String personId) {
 		JsonNode person = this.http.get(token, PERSONS + personId, "person " + personId).path("persons").path(0);
@@ -123,6 +123,8 @@ public class FamilySearchMerge {
 		Stream.of("names", "facts")
 			.flatMap((field) -> person.path(field).valueStream())
 			.forEach((node) -> conclusions.put(Gedcomx.text(node.path("id")), Gedcomx.describe(node)));
+		JsonNode sex = person.path("gender");
+		conclusions.put(Gedcomx.text(sex.path("id")), Gedcomx.shortType(Gedcomx.text(sex.path("type"))));
 		return conclusions;
 	}
 
