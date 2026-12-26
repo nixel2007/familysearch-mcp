@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -101,6 +102,17 @@ class FamilySearchClientTests {
 			.isThrownBy(() -> this.client.person("token-1", "KWCB-XXX"))
 			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(reason))
 			.satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("token-1"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "<html>Sign in</html>", "{\"persons\": \"KWCB-XXX\"}" })
+	void answerOfAnotherShapeIsAnErrorAndNotAnEmptyPerson(String body) {
+		this.familySearch.expect(requestTo(PERSON_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.client.person("token-1", "KWCB-XXX"))
+			.withMessageContaining("cannot read")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.UPSTREAM));
 	}
 
 	@Test

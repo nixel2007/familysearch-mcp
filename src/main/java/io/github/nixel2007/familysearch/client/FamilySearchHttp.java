@@ -11,9 +11,10 @@ import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
-import tools.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.MissingNode;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -34,6 +35,8 @@ import org.springframework.web.util.UriUtils;
  * The token never ends up in an error message.
  */
 class FamilySearchHttp {
+
+	private static final Logger log = LoggerFactory.getLogger(FamilySearchHttp.class);
 
 	private static final Duration DEFAULT_RETRY_AFTER = Duration.ofSeconds(5);
 
@@ -94,11 +97,16 @@ class FamilySearchHttp {
 		return UriUtils.encode(reason, StandardCharsets.UTF_8);
 	}
 
+	GedcomxDocument read(String subject, Supplier<GedcomxDocument> request) {
+		return read(subject, GedcomxDocument.EMPTY, request);
+	}
+
 	/**
-	 * An empty answer means that nothing is attached or found.
+	 * @param nothing what to return for an answer without a body: it means that nothing is
+	 * attached or found
 	 */
-	JsonNode read(String subject, Supplier<JsonNode> request) {
-		return Optional.ofNullable(call(subject, request)).orElseGet(MissingNode::getInstance);
+	<T> T read(String subject, T nothing, Supplier<T> request) {
+		return Optional.ofNullable(call(subject, request)).orElse(nothing);
 	}
 
 	/**
@@ -125,8 +133,18 @@ class FamilySearchHttp {
 			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch is not responding. Try again later.");
 		}
 		catch (RestClientException ex) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch did not return JSON: " + subject + ".");
+			log.warn("Unexpected answer from FamilySearch: {}", whatIsWrong(ex));
+			throw new FamilySearchException(Reason.UPSTREAM,
+					"FamilySearch gave an answer that this server cannot read: " + subject + ".");
 		}
+	}
+
+	/**
+	 * Names only the field that did not fit: the message itself may quote personal data.
+	 */
+	private static String whatIsWrong(RestClientException failure) {
+		Throwable cause = failure.getMostSpecificCause();
+		return (cause instanceof JacksonException json) ? json.getPathReference() : cause.getClass().getSimpleName();
 	}
 
 	Written write(String subject, Supplier<ResponseEntity<Void>> request) {

@@ -27,7 +27,7 @@ public class FamilySearchHistory {
 
 	public ChangesView changes(String token, String personId, String from) {
 		requireId(personId);
-		return Gedcomx.changes(personId, this.http.read("change history of " + personId,
+		return Gedcomx.changes(personId, this.http.read("change history of " + personId, GedcomxFeed.EMPTY,
 				() -> this.api.changes(bearer(token), personId, StringUtils.hasText(from) ? from : null)));
 	}
 

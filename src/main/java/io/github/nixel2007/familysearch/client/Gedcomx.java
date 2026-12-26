@@ -2,24 +2,39 @@ package io.github.nixel2007.familysearch.client;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.SourceView;
 import io.github.nixel2007.familysearch.client.ChangesView.Change;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.ChildAndParents;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Conclusion;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Couple;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Display;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Fact;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Name;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDescription;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDisplay;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription;
+import io.github.nixel2007.familysearch.client.GedcomxFeed.ChangeInfo;
+import io.github.nixel2007.familysearch.client.GedcomxFeed.Contributor;
+import io.github.nixel2007.familysearch.client.GedcomxFeed.Entry;
+import io.github.nixel2007.familysearch.client.GedcomxFeed.Link;
 import io.github.nixel2007.familysearch.client.PersonView.FactView;
+import io.github.nixel2007.familysearch.client.PersonView.NameView;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
 import io.github.nixel2007.familysearch.client.RelativesView.RelativeView;
 import io.github.nixel2007.familysearch.client.RelativesView.SpouseView;
@@ -28,7 +43,6 @@ import io.github.nixel2007.familysearch.client.SearchView.PlaceHit;
 import io.github.nixel2007.familysearch.client.SearchView.RecordHit;
 import io.github.nixel2007.familysearch.client.SearchView.RecordPerson;
 import io.github.nixel2007.familysearch.client.SearchView.RecordView;
-import tools.jackson.databind.JsonNode;
 
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -44,37 +58,31 @@ final class Gedcomx {
 	private Gedcomx() {
 	}
 
-	static PersonView person(String personId, JsonNode person) {
-		JsonNode display = person.path("display");
-		List<PersonView.NameView> names = new ArrayList<>();
-		for (JsonNode name : person.path("names")) {
-			names.add(name(name));
-		}
-		String id = person.path("id").asString(personId);
-		return new PersonView(id, text(display.path("name")), text(display.path("gender")),
-				person.path("living").asBoolean(false), text(display.path("lifespan")), names,
-				facts(person.path("facts")), personUrl(id));
+	static PersonView person(String personId, Person person) {
+		Display display = person.displayed();
+		String id = (person.id() != null) ? person.id() : personId;
+		return new PersonView(id, display.name(), display.gender(), Boolean.TRUE.equals(person.living()),
+				display.lifespan(), person.names().stream().map(Gedcomx::name).toList(), facts(person.facts()),
+				personUrl(id));
 	}
 
-	static RelativesView relatives(String personId, JsonNode document) {
-		Map<String, RelativeView> people = new HashMap<>();
-		for (JsonNode person : document.path("persons")) {
-			JsonNode display = person.path("display");
-			String id = text(person.path("id"));
-			people.put(id, new RelativeView(id, text(display.path("name")), text(display.path("gender")),
-					text(display.path("lifespan")), person.path("living").asBoolean(false)));
-		}
+	static RelativesView relatives(String personId, GedcomxDocument document) {
+		Map<String, RelativeView> people = document.persons()
+			.stream()
+			.filter((person) -> person.id() != null)
+			.map(Gedcomx::relative)
+			.collect(Collectors.toMap(RelativeView::id, Function.identity(), (first, second) -> second));
 		List<ParentsView> parents = new ArrayList<>();
 		List<ParentsView> children = new ArrayList<>();
 		List<ParentsView> others = new ArrayList<>();
-		for (JsonNode link : document.path("childAndParentsRelationships")) {
-			ParentsView view = new ParentsView(text(link.path("id")), relative(people, link.path("child")),
-					relative(people, link.path("parent1")), parentType(link.path("parent1Facts")),
-					relative(people, link.path("parent2")), parentType(link.path("parent2Facts")));
-			if (refersTo(link.path("child"), personId)) {
+		for (ChildAndParents link : document.childAndParentsRelationships()) {
+			ParentsView view = new ParentsView(link.id(), relative(people, link.child()),
+					relative(people, link.parent1()), parentType(link.parent1Facts()),
+					relative(people, link.parent2()), parentType(link.parent2Facts()));
+			if (refersTo(link.child(), personId)) {
 				parents.add(view);
 			}
-			else if (refersTo(link.path("parent1"), personId) || refersTo(link.path("parent2"), personId)) {
+			else if (refersTo(link.parent1(), personId) || refersTo(link.parent2(), personId)) {
 				children.add(view);
 			}
 			else {
@@ -83,288 +91,268 @@ final class Gedcomx {
 		}
 		// The answer includes grandparents too, so siblings are only children of the same parents
 		Set<String> parentIds = parents.stream()
-			.flatMap((view) -> Stream.of(view.parent1(), view.parent2()))
-			.filter(Objects::nonNull)
+			.flatMap((view) -> Stream.of(Optional.ofNullable(view.parent1()), Optional.ofNullable(view.parent2())))
+			.flatMap(Optional::stream)
 			.map(RelativeView::id)
 			.collect(Collectors.toSet());
 		List<ParentsView> siblings = others.stream()
-			.filter((view) -> Stream.of(view.parent1(), view.parent2())
-				.anyMatch((parent) -> parent != null && parentIds.contains(parent.id())))
+			.filter((view) -> isOneOf(view.parent1(), parentIds) || isOneOf(view.parent2(), parentIds))
 			.toList();
-		List<SpouseView> spouses = new ArrayList<>();
-		for (JsonNode couple : document.path("relationships")) {
-			JsonNode spouse = null;
-			if (refersTo(couple.path("person1"), personId)) {
-				spouse = couple.path("person2");
-			}
-			else if (refersTo(couple.path("person2"), personId)) {
-				spouse = couple.path("person1");
-			}
-			if (spouse != null && "Couple".equals(shortType(text(couple.path("type"))))) {
-				spouses.add(new SpouseView(text(couple.path("id")), relative(people, spouse),
-						facts(couple.path("facts"))));
-			}
-		}
+		List<SpouseView> spouses = document.relationships()
+			.stream()
+			.filter((couple) -> "Couple".equals(shortType(couple.type())))
+			.flatMap((couple) -> spouse(couple, personId)
+				.map((spouse) -> new SpouseView(couple.id(), relative(people, spouse), facts(couple.facts())))
+				.stream())
+			.toList();
 		return new RelativesView(personId, parents, spouses, children, siblings);
 	}
 
-	static PersonView.NameView name(JsonNode name) {
-		JsonNode form = name.path("nameForms").path(0);
-		String given = null;
-		String surname = null;
-		for (JsonNode part : form.path("parts")) {
-			String type = shortType(text(part.path("type")));
-			if ("Given".equals(type)) {
-				given = text(part.path("value"));
-			}
-			else if ("Surname".equals(type)) {
-				surname = text(part.path("value"));
-			}
+	private static Optional<ResourceReference> spouse(Couple couple, String personId) {
+		if (refersTo(couple.person1(), personId)) {
+			return Optional.ofNullable(couple.person2());
 		}
-		return new PersonView.NameView(text(name.path("id")), shortType(text(name.path("type"))), given, surname,
-				text(form.path("fullText")), name.path("preferred").asBoolean(false));
+		return refersTo(couple.person2(), personId) ? Optional.ofNullable(couple.person1()) : Optional.empty();
+	}
+
+	private static boolean isOneOf(RelativeView parent, Set<String> ids) {
+		return parent != null && ids.contains(parent.id());
+	}
+
+	static NameView name(Name name) {
+		return new NameView(name.id(), shortType(name.type()), name.part("Given"), name.part("Surname"),
+				name.fullText(), Boolean.TRUE.equals(name.preferred()));
 	}
 
 	/**
 	 * A fact or a name as one line, to tell what was there before an edit.
 	 */
-	static String describe(JsonNode conclusion) {
-		return conclusion.has("nameForms") ? name(conclusion).toString()
-				: facts(List.of(conclusion)).getFirst().toString();
+	static String describe(Conclusion conclusion) {
+		return switch (conclusion) {
+			case Name name -> name(name).toString();
+			case Fact fact -> fact(fact).toString();
+		};
 	}
 
 	/**
 	 * Whether this is the fact that was sent. The formal date is not compared:
 	 * FamilySearch may write it its own way.
 	 */
-	static boolean matches(JsonNode node, GedcomxDocument.Fact sent) {
-		FactView fact = facts(List.of(node)).getFirst();
-		return Objects.equals(fact.type(), shortType(sent.type())) && Objects.equals(fact.value(), sent.value())
-				&& Objects.equals(fact.date(), (sent.date() != null) ? sent.date().original() : null)
-				&& Objects.equals(fact.place(), (sent.place() != null) ? sent.place().original() : null);
+	static boolean matches(Fact found, Fact sent) {
+		return Objects.equals(shortType(found.type()), shortType(sent.type()))
+				&& Objects.equals(found.value(), sent.value())
+				&& Objects.equals(found.originalDate(), sent.originalDate())
+				&& Objects.equals(found.originalPlace(), sent.originalPlace());
 	}
 
-	static boolean matches(JsonNode node, GedcomxDocument.Name sent) {
-		PersonView.NameView name = name(node);
-		return Objects.equals(name.type(), shortType(sent.type()))
-				&& Objects.equals(name.fullText(), sent.nameForms().getFirst().fullText())
-				&& Objects.equals(name.given(), sent.part("Given"))
-				&& Objects.equals(name.surname(), sent.part("Surname"));
+	static boolean matches(Name found, Name sent) {
+		return Objects.equals(shortType(found.type()), shortType(sent.type()))
+				&& Objects.equals(found.fullText(), sent.fullText())
+				&& Objects.equals(found.part("Given"), sent.part("Given"))
+				&& Objects.equals(found.part("Surname"), sent.part("Surname"));
 	}
 
 	/**
 	 * Whether adding this fact would change nothing, so that a repeated request does not
 	 * leave a second copy.
 	 */
-	static boolean alreadySays(JsonNode node, GedcomxDocument.Fact sent) {
-		String formal = (sent.date() != null) ? sent.date().formal() : null;
-		return matches(node, sent)
-				&& (formal == null || formal.equals(text(node.path("date").path("formal"))));
+	static boolean alreadySays(Fact found, Fact sent) {
+		return matches(found, sent)
+				&& (sent.formalDate() == null || sent.formalDate().equals(found.formalDate()));
 	}
 
-	static boolean alreadySays(JsonNode node, GedcomxDocument.Name sent) {
-		return matches(node, sent)
-				&& (sent.preferred() == null || sent.preferred() == node.path("preferred").asBoolean(false));
+	static boolean alreadySays(Name found, Name sent) {
+		return matches(found, sent) && (sent.preferred() == null
+				|| sent.preferred().equals(Boolean.TRUE.equals(found.preferred())));
 	}
 
-	static EditView.Source source(JsonNode description) {
-		return new EditView.Source(title(description), text(description.path("about")),
-				text(description.path("citations").path(0).path("value")),
-				text(description.path("notes").path(0).path("text")));
+	static EditView.Source source(SourceDescription description) {
+		return new EditView.Source(description.title(), description.about(), description.citation(),
+				description.note());
 	}
 
-	static List<SourceView> sources(JsonNode document) {
-		List<SourceView> sources = new ArrayList<>();
-		for (JsonNode reference : document.path("persons").path(0).path("sources")) {
-			String descriptionId = text(reference.path("descriptionId"));
-			JsonNode description = byId(document.path("sourceDescriptions"), descriptionId);
-			sources.add(new SourceView(text(reference.path("id")), descriptionId, title(description),
-					text(description.path("about")), citation(description),
-					text(description.path("notes").path(0).path("text"))));
-		}
-		return sources;
+	static List<SourceView> sources(GedcomxDocument document) {
+		return document.person()
+			.stream()
+			.flatMap((person) -> person.sources().stream())
+			.map((reference) -> {
+				Optional<SourceDescription> source = document.source(reference.descriptionId());
+				return new SourceView(reference.id(), reference.descriptionId(),
+						source.map(SourceDescription::title).orElse(null),
+						source.map(SourceDescription::about).orElse(null), source.map(Gedcomx::citation).orElse(null),
+						source.map(SourceDescription::note).orElse(null));
+			})
+			.toList();
 	}
 
-	static List<NoteView> notes(JsonNode document) {
-		List<NoteView> notes = new ArrayList<>();
-		for (JsonNode note : document.path("persons").path(0).path("notes")) {
-			notes.add(new NoteView(text(note.path("id")), text(note.path("subject")), text(note.path("text"))));
-		}
-		return notes;
+	static List<NoteView> notes(GedcomxDocument document) {
+		return document.person()
+			.stream()
+			.flatMap((person) -> person.notes().stream())
+			.map((note) -> new NoteView(note.id(), note.subject(), note.text()))
+			.toList();
 	}
 
-	static ChangesView changes(String personId, JsonNode feed) {
-		List<Change> changes = new ArrayList<>();
-		for (JsonNode entry : feed.path("entries")) {
-			JsonNode info = entry.path("changeInfo").path(0);
-			JsonNode people = entry.path("content").path("gedcomx").path("persons");
-			JsonNode before = info.has("original") ? info.path("original") : info.path("removed");
-			String restoreId = restoreId(entry);
-			changes.add(new Change((restoreId != null) ? restoreId : text(entry.path("id")), text(entry.path("title")),
-					Instant.ofEpochMilli(entry.path("updated").asLong(0)),
-					text(entry.path("contributors").path(0).path("name")), text(info.path("reason")),
-					conclusions(byId(people, text(before.path("resourceId")))),
-					conclusions(byId(people, text(info.path("resulting").path("resourceId")))),
-					restoreId != null));
-		}
-		String next = text(feed.path("links").path("next").path("href"));
-		return new ChangesView(personId, changes, (next != null)
-				? UriComponentsBuilder.fromUriString(next).build().getQueryParams().getFirst("from") : null);
+	static ChangesView changes(String personId, GedcomxFeed feed) {
+		Link next = feed.links().next();
+		return new ChangesView(personId, feed.entries().stream().map(Gedcomx::change).toList(),
+				(next != null && next.href() != null)
+						? UriComponentsBuilder.fromUriString(next.href()).build().getQueryParams().getFirst("from")
+						: null);
+	}
+
+	private static Change change(Entry entry) {
+		ChangeInfo info = entry.changeInfo().stream().findFirst().orElse(ChangeInfo.UNKNOWN);
+		GedcomxDocument document = entry.document();
+		String restoreId = restoreId(entry.links().restore());
+		return new Change((restoreId != null) ? restoreId : entry.id(), entry.title(), entry.updated(),
+				entry.contributors().stream().findFirst().map(Contributor::name).orElse(null), info.reason(),
+				document.person(info.beforeId()).map(Gedcomx::conclusions).orElse(null),
+				document.person(info.afterId()).map(Gedcomx::conclusions).orElse(null), restoreId != null);
 	}
 
 	/**
 	 * Restoring takes the id from the link, which is not the id of the history entry.
 	 */
-	private static String restoreId(JsonNode entry) {
-		Matcher link = RESTORE_LINK.matcher(entry.path("links").path("restore").path("href").asString(""));
+	private static String restoreId(Link restore) {
+		if (restore == null || restore.href() == null) {
+			return null;
+		}
+		Matcher link = RESTORE_LINK.matcher(restore.href());
 		return link.find() ? link.group(1) : null;
 	}
 
 	/**
 	 * Everything the history says about a person at one moment, or {@code null}.
 	 */
-	private static String conclusions(JsonNode person) {
-		String sex = shortType(text(person.path("gender").path("type")));
+	private static String conclusions(Person person) {
 		String conclusions = Stream
-			.concat(Stream.of("names", "facts")
-				.flatMap((field) -> person.path(field).valueStream())
-				.map(Gedcomx::describe), Stream.ofNullable(sex))
+			.concat(Stream.<Conclusion>concat(person.names().stream(), person.facts().stream()).map(Gedcomx::describe),
+					Stream.ofNullable(shortType(person.sexType())))
 			.collect(Collectors.joining("; "));
 		return conclusions.isEmpty() ? null : conclusions;
 	}
 
-	static List<MemoryView> memories(JsonNode document) {
-		List<MemoryView> memories = new ArrayList<>();
-		for (JsonNode memory : document.path("sourceDescriptions")) {
-			memories.add(new MemoryView(text(memory.path("id")), title(memory), text(memory.path("mediaType")),
-					text(memory.path("about"))));
+	static List<MemoryView> memories(GedcomxDocument document) {
+		return document.sourceDescriptions()
+			.stream()
+			.map((memory) -> new MemoryView(memory.id(), memory.title(), memory.mediaType(), memory.about()))
+			.toList();
+	}
+
+	static List<PersonHit> people(GedcomxFeed feed) {
+		return feed.entries().stream().map((entry) -> {
+			Display display = entry.document().person(entry.id()).map(Person::displayed).orElse(Display.EMPTY);
+			return new PersonHit(entry.id(), display.name(), display.gender(), display.birthDate(),
+					display.birthPlace(), display.deathDate(), display.deathPlace(), personUrl(entry.id()));
+		}).toList();
+	}
+
+	/**
+	 * In each entry the place itself comes first, followed by the places that contain it.
+	 */
+	static List<PlaceHit> places(GedcomxFeed feed) {
+		return feed.entries()
+			.stream()
+			.flatMap((entry) -> entry.document().places().stream().limit(1))
+			.map(Gedcomx::place)
+			.toList();
+	}
+
+	private static PlaceHit place(PlaceDescription place) {
+		Optional<PlaceDisplay> display = Optional.ofNullable(place.display());
+		return new PlaceHit(place.id(), display.map(PlaceDisplay::fullName).orElse(null),
+				display.map(PlaceDisplay::type).orElse(null), place.latitude(), place.longitude());
+	}
+
+	static List<RecordHit> records(GedcomxFeed feed) {
+		return feed.entries().stream().map(Gedcomx::recordHit).toList();
+	}
+
+	private static RecordHit recordHit(Entry entry) {
+		GedcomxDocument document = entry.document();
+		Optional<Person> principal = document.persons()
+			.stream()
+			.filter((person) -> Boolean.TRUE.equals(person.principal()) && displayName(person) != null)
+			.findFirst();
+		List<String> others = document.persons()
+			.stream()
+			.filter((person) -> principal.filter((main) -> main == person).isEmpty())
+			.map(Gedcomx::displayName)
+			.filter(Objects::nonNull)
+			.toList();
+		Optional<SourceDescription> record = document.sourceOfType("Record");
+		return new RecordHit(entry.id(), principal.map(Gedcomx::displayName).orElse(null),
+				record.map(SourceDescription::title).orElse(null), collection(document, record),
+				record.map(SourceDescription::date).orElse(null), record.map(SourceDescription::place).orElse(null),
+				others, recordUrl(entry.id()));
+	}
+
+	static RecordView record(String recordId, GedcomxDocument document) {
+		Optional<SourceDescription> record = document.sourceOfType("Record");
+		List<RecordPerson> people = document.persons()
+			.stream()
+			.map((person) -> new RecordPerson(displayName(person), sex(person), facts(person.facts())))
+			.toList();
+		return new RecordView(recordId, record.map(SourceDescription::title).orElse(null),
+				collection(document, record), record.map(Gedcomx::citation).orElse(null),
+				record.map(SourceDescription::date).orElse(null), record.map(SourceDescription::place).orElse(null),
+				people, document.sourceOfType("DigitalArtifact").map(SourceDescription::about).orElse(null),
+				recordUrl(recordId));
+	}
+
+	private static String sex(Person person) {
+		String displayed = person.displayed().gender();
+		return (displayed != null) ? displayed : shortType(person.sexType());
+	}
+
+	private static List<FactView> facts(List<Fact> facts) {
+		return facts.stream().map(Gedcomx::fact).toList();
+	}
+
+	private static FactView fact(Fact fact) {
+		return new FactView(fact.id(), shortType(fact.type()), fact.value(), fact.originalDate(), fact.formalDate(),
+				fact.originalPlace());
+	}
+
+	private static RelativeView relative(Person person) {
+		Display display = person.displayed();
+		return new RelativeView(person.id(), display.name(), display.gender(), display.lifespan(),
+				Boolean.TRUE.equals(person.living()));
+	}
+
+	private static RelativeView relative(Map<String, RelativeView> people, ResourceReference reference) {
+		if (reference == null || reference.resourceId() == null) {
+			return null;
 		}
-		return memories;
+		String id = reference.resourceId();
+		return people.getOrDefault(id, new RelativeView(id, null, null, null, false));
 	}
 
-	static List<PersonHit> people(JsonNode feed) {
-		List<PersonHit> hits = new ArrayList<>();
-		for (JsonNode entry : feed.path("entries")) {
-			String id = text(entry.path("id"));
-			JsonNode display = byId(entry.path("content").path("gedcomx").path("persons"), id).path("display");
-			hits.add(new PersonHit(id, text(display.path("name")), text(display.path("gender")),
-					text(display.path("birthDate")), text(display.path("birthPlace")),
-					text(display.path("deathDate")), text(display.path("deathPlace")), personUrl(id)));
-		}
-		return hits;
+	private static boolean refersTo(ResourceReference reference, String personId) {
+		return reference != null && personId.equals(reference.resourceId());
 	}
 
-	static List<PlaceHit> places(JsonNode feed) {
-		List<PlaceHit> hits = new ArrayList<>();
-		for (JsonNode entry : feed.path("entries")) {
-			// The place itself comes first, followed by the places that contain it
-			JsonNode place = entry.path("content").path("gedcomx").path("places").path(0);
-			hits.add(new PlaceHit(text(place.path("id")), text(place.path("display").path("fullName")),
-					text(place.path("display").path("type")), number(place.path("latitude")),
-					number(place.path("longitude"))));
-		}
-		return hits;
+	private static String parentType(List<Fact> facts) {
+		return facts.stream().findFirst().map(Fact::type).map(Gedcomx::shortType).orElse(null);
 	}
 
-	static List<RecordHit> records(JsonNode feed) {
-		List<RecordHit> hits = new ArrayList<>();
-		for (JsonNode entry : feed.path("entries")) {
-			JsonNode document = entry.path("content").path("gedcomx");
-			String id = text(entry.path("id"));
-			String principal = null;
-			List<String> others = new ArrayList<>();
-			for (JsonNode person : document.path("persons")) {
-				String name = displayName(person);
-				if (principal == null && person.path("principal").asBoolean(false)) {
-					principal = name;
-				}
-				else if (name != null) {
-					others.add(name);
-				}
-			}
-			JsonNode record = ofType(document, "Record");
-			JsonNode coverage = record.path("coverage").path(0);
-			hits.add(new RecordHit(id, principal, title(record), collection(document, record),
-					text(coverage.path("temporal").path("original")),
-					text(coverage.path("spatial").path("original")), others, recordUrl(id)));
-		}
-		return hits;
+	private static String collection(GedcomxDocument document, Optional<SourceDescription> record) {
+		return record.map(SourceDescription::componentOf)
+			.flatMap((collection) -> document.source(collection.descriptionId()))
+			.map(SourceDescription::title)
+			.orElse(null);
 	}
 
-	static RecordView record(String recordId, JsonNode document) {
-		JsonNode record = ofType(document, "Record");
-		JsonNode coverage = record.path("coverage").path(0);
-		List<RecordPerson> people = new ArrayList<>();
-		for (JsonNode person : document.path("persons")) {
-			String gender = text(person.path("display").path("gender"));
-			people.add(new RecordPerson(displayName(person),
-					(gender != null) ? gender : shortType(text(person.path("gender").path("type"))),
-					facts(person.path("facts"))));
-		}
-		return new RecordView(recordId, title(record), collection(document, record), citation(record),
-				text(coverage.path("temporal").path("original")), text(coverage.path("spatial").path("original")),
-				people, text(ofType(document, "DigitalArtifact").path("about")), recordUrl(recordId));
+	private static String citation(SourceDescription description) {
+		String citation = description.citation();
+		return (citation != null) ? citation.replaceAll("</?[a-zA-Z]+>", "") : null;
 	}
 
-	private static List<FactView> facts(Iterable<JsonNode> nodes) {
-		List<FactView> facts = new ArrayList<>();
-		for (JsonNode fact : nodes) {
-			facts.add(new FactView(text(fact.path("id")), shortType(text(fact.path("type"))),
-					text(fact.path("value")), text(fact.path("date").path("original")),
-					text(fact.path("date").path("formal")), text(fact.path("place").path("original"))));
-		}
-		return facts;
-	}
-
-	private static RelativeView relative(Map<String, RelativeView> people, JsonNode reference) {
-		String id = text(reference.path("resourceId"));
-		return (id != null) ? people.getOrDefault(id, new RelativeView(id, null, null, null, false)) : null;
-	}
-
-	private static boolean refersTo(JsonNode reference, String personId) {
-		return personId.equals(text(reference.path("resourceId")));
-	}
-
-	private static String parentType(JsonNode facts) {
-		return shortType(text(facts.path(0).path("type")));
-	}
-
-	private static JsonNode byId(JsonNode nodes, String id) {
-		return StreamSupport.stream(nodes.spliterator(), false)
-			.filter((node) -> id != null && id.equals(text(node.path("id"))))
-			.findFirst()
-			.orElseGet(() -> nodes.path(-1));
-	}
-
-	private static JsonNode ofType(JsonNode document, String type) {
-		JsonNode descriptions = document.path("sourceDescriptions");
-		return StreamSupport.stream(descriptions.spliterator(), false)
-			.filter((node) -> type.equals(shortType(text(node.path("resourceType")))))
-			.findFirst()
-			.orElseGet(() -> descriptions.path(-1));
-	}
-
-	private static String collection(JsonNode document, JsonNode record) {
-		return title(byId(document.path("sourceDescriptions"),
-				text(record.path("componentOf").path("descriptionId"))));
-	}
-
-	private static String title(JsonNode description) {
-		return text(description.path("titles").path(0).path("value"));
-	}
-
-	private static String citation(JsonNode description) {
-		String value = text(description.path("citations").path(0).path("value"));
-		return (value != null) ? value.replaceAll("</?[a-zA-Z]+>", "") : null;
-	}
-
-	private static String displayName(JsonNode person) {
-		String displayed = text(person.path("display").path("name"));
-		return (displayed != null) ? displayed : fullText(person.path("names").path(0));
-	}
-
-	private static String fullText(JsonNode name) {
-		return text(name.path("nameForms").path(0).path("fullText"));
+	private static String displayName(Person person) {
+		String displayed = person.displayed().name();
+		return (displayed != null) ? displayed
+				: person.names().stream().findFirst().map(Name::fullText).orElse(null);
 	}
 
 	private static String personUrl(String id) {
@@ -373,14 +361,6 @@ final class Gedcomx {
 
 	private static String recordUrl(String id) {
 		return SITE + "/ark:/61903/1:1:" + id;
-	}
-
-	private static Double number(JsonNode node) {
-		return node.isNumber() ? node.asDouble() : null;
-	}
-
-	static String text(JsonNode node) {
-		return node.isMissingNode() || node.isNull() ? null : node.asString();
 	}
 
 	static String shortType(String type) {

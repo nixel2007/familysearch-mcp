@@ -2,8 +2,6 @@ package io.github.nixel2007.familysearch.client;
 
 import java.util.Map;
 
-import tools.jackson.databind.JsonNode;
-
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +24,7 @@ interface FamilySearchSite {
 	}
 
 	@GetExchange("/search/hr/v2/personas")
-	JsonNode searchRecords(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
+	GedcomxFeed searchRecords(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
 			@RequestParam Map<String, Object> conditions);
 
 	@PutExchange(url = "/tree/tree-data/merge/person/{duplicateId}/changes/{mergeId}/undomerge",

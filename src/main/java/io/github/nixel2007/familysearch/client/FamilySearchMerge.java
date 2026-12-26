@@ -13,13 +13,14 @@ import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Permission;
 import io.github.nixel2007.familysearch.client.FamilySearchSite.Undo;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Attribution;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Conclusion;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Merge;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
+import io.github.nixel2007.familysearch.client.MergeAnalyses.MergeAnalysis;
 import io.github.nixel2007.familysearch.client.MergeView.Choices;
 import io.github.nixel2007.familysearch.client.MergeView.Conflict;
 import io.github.nixel2007.familysearch.client.MergeView.Item;
-import tools.jackson.databind.JsonNode;
 
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -180,19 +181,18 @@ public class FamilySearchMerge {
 
 	private Analysis analyse(String token, String survivorId, String duplicateId) {
 		String subject = subject(survivorId, duplicateId);
-		JsonNode analysis = this.http
-			.read(subject, () -> this.api.mergeAnalysis(bearer(token), survivorId, duplicateId))
-			.path("mergeAnalyses")
-			.path(0);
-		if (analysis.isMissingNode()) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch gave no merge analysis: " + subject + ".");
-		}
-		return new Analysis(resources(analysis.path("survivorResources")),
-				resources(analysis.path("duplicateResources")),
-				analysis.path("conflictingResources")
-					.valueStream()
-					.map((pair) -> new Pair(resource(pair.path("survivorResource")),
-							resource(pair.path("duplicateResource"))))
+		MergeAnalysis analysis = this.http
+			.read(subject, MergeAnalyses.EMPTY,
+					() -> this.api.mergeAnalysis(bearer(token), survivorId, duplicateId))
+			.mergeAnalyses()
+			.stream()
+			.findFirst()
+			.orElseThrow(() -> new FamilySearchException(Reason.UPSTREAM,
+					"FamilySearch gave no merge analysis: " + subject + "."));
+		return new Analysis(resources(analysis.survivorResources()), resources(analysis.duplicateResources()),
+				analysis.conflictingResources()
+					.stream()
+					.map((pair) -> new Pair(resource(pair.survivorResource()), resource(pair.duplicateResource())))
 					.toList());
 	}
 
@@ -200,15 +200,16 @@ public class FamilySearchMerge {
 	 * Names, facts and the sex of a person by id, in words.
 	 */
 	private Map<String, String> conclusions(String token, String personId) {
-		JsonNode person = this.http.read("person " + personId, () -> this.api.person(bearer(token), personId))
-			.path("persons")
-			.path(0);
 		Map<String, String> conclusions = new HashMap<>();
-		Stream.of("names", "facts")
-			.flatMap((field) -> person.path(field).valueStream())
-			.forEach((node) -> conclusions.put(Gedcomx.text(node.path("id")), Gedcomx.describe(node)));
-		JsonNode sex = person.path("gender");
-		conclusions.put(Gedcomx.text(sex.path("id")), Gedcomx.shortType(Gedcomx.text(sex.path("type"))));
+		this.http.read("person " + personId, () -> this.api.person(bearer(token), personId))
+			.person()
+			.ifPresent((person) -> {
+				Stream.<Conclusion>concat(person.names().stream(), person.facts().stream())
+					.forEach((conclusion) -> conclusions.put(conclusion.id(), Gedcomx.describe(conclusion)));
+				if (person.gender() != null) {
+					conclusions.put(person.gender().id(), Gedcomx.shortType(person.gender().type()));
+				}
+			});
 		return conclusions;
 	}
 
@@ -222,12 +223,12 @@ public class FamilySearchMerge {
 		return new Item(id, (segments.length > 1) ? segments[segments.length - 2] : null, contents.get(id));
 	}
 
-	private static List<String> resources(JsonNode references) {
-		return references.valueStream().map(FamilySearchMerge::resource).toList();
+	private static List<String> resources(List<ResourceReference> references) {
+		return references.stream().map(FamilySearchMerge::resource).toList();
 	}
 
-	private static String resource(JsonNode reference) {
-		return reference.path("resource").asString("");
+	private static String resource(ResourceReference reference) {
+		return (reference != null && reference.resource() != null) ? reference.resource() : "";
 	}
 
 	private static List<ResourceReference> references(Stream<String> resources) {

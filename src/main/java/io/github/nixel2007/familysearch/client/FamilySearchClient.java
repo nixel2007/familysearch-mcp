@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
-import tools.jackson.databind.JsonNode;
+import io.github.nixel2007.familysearch.client.Users.User;
 
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -34,25 +34,22 @@ public class FamilySearchClient {
 	}
 
 	public String currentUser(String token) {
-		JsonNode user = this.http.read("current user", () -> this.api.currentUser(bearer(token)))
-			.path("users")
-			.path(0);
-		if (user.isMissingNode()) {
-			throw new FamilySearchException(Reason.UPSTREAM, "FamilySearch did not name the session owner.");
-		}
-		return user.path("displayName").asString(user.path("id").asString("unknown"));
+		User user = this.http.read("current user", Users.NONE, () -> this.api.currentUser(bearer(token)))
+			.users()
+			.stream()
+			.findFirst()
+			.orElseThrow(() -> new FamilySearchException(Reason.UPSTREAM,
+					"FamilySearch did not name the session owner."));
+		return (user.displayName() != null) ? user.displayName() : String.valueOf(user.id());
 	}
 
 	public PersonView person(String token, String personId) {
 		requireId(personId);
 		String subject = "person " + personId;
-		JsonNode person = this.http.read(subject, () -> this.api.person(bearer(token), personId))
-			.path("persons")
-			.path(0);
-		if (person.isMissingNode()) {
-			throw FamilySearchHttp.notFound(subject);
-		}
-		return Gedcomx.person(personId, person);
+		return this.http.read(subject, () -> this.api.person(bearer(token), personId))
+			.person()
+			.map((person) -> Gedcomx.person(personId, person))
+			.orElseThrow(() -> FamilySearchHttp.notFound(subject));
 	}
 
 	public RelativesView relatives(String token, String personId) {
@@ -85,8 +82,9 @@ public class FamilySearchClient {
 		put(parameters, "q.deathLikeDate", query.deathYear());
 		requireConditions(parameters);
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = this.http.read("tree search", () -> this.api.searchTree(bearer(token), parameters));
-		return new SearchView.People(feed.path("results").asLong(0), Gedcomx.people(feed));
+		GedcomxFeed feed = this.http.read("tree search", GedcomxFeed.EMPTY,
+				() -> this.api.searchTree(bearer(token), parameters));
+		return new SearchView.People(feed.results(), Gedcomx.people(feed));
 	}
 
 	public SearchView.Places searchPlaces(String token, String name, Integer limit) {
@@ -94,7 +92,7 @@ public class FamilySearchClient {
 		if (plainName.isEmpty()) {
 			throw new IllegalArgumentException("Give the name of a place.");
 		}
-		return new SearchView.Places(Gedcomx.places(this.http.read("place search",
+		return new SearchView.Places(Gedcomx.places(this.http.read("place search", GedcomxFeed.EMPTY,
 				() -> this.api.searchPlaces(bearer(token), "name:\"" + plainName + "\"", limit(limit)))));
 	}
 
@@ -113,16 +111,16 @@ public class FamilySearchClient {
 		// Without this a matching place alone is enough and strangers come out on top
 		parameters.put("m.queryRequireDefault", "on");
 		parameters.put("count", limit(query.limit()));
-		JsonNode feed = this.http.read("record search",
+		GedcomxFeed feed = this.http.read("record search", GedcomxFeed.EMPTY,
 				() -> this.http.site().searchRecords(bearer(token), parameters));
-		return new SearchView.Records(feed.path("results").asLong(0), Gedcomx.records(feed));
+		return new SearchView.Records(feed.results(), Gedcomx.records(feed));
 	}
 
 	public SearchView.RecordView record(String token, String recordId) {
 		requireId(recordId);
 		String subject = "record " + recordId;
-		JsonNode document = this.http.read(subject, () -> this.api.record(bearer(token), recordId));
-		if (document.path("persons").isEmpty()) {
+		GedcomxDocument document = this.http.read(subject, () -> this.api.record(bearer(token), recordId));
+		if (document.persons().isEmpty()) {
 			throw FamilySearchHttp.notFound(subject);
 		}
 		return Gedcomx.record(recordId, document);
