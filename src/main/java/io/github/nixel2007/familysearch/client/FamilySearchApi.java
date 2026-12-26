@@ -2,8 +2,6 @@ package io.github.nixel2007.familysearch.client;
 
 import java.util.Map;
 
-import tools.jackson.databind.JsonNode;
-
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,15 +29,15 @@ interface FamilySearchApi {
 	String REASON = "X-Reason";
 
 	@GetExchange("/users/current")
-	JsonNode currentUser(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer);
+	Users currentUser(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer);
 
 	// People
 
 	@GetExchange("/tree/persons")
-	JsonNode persons(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam String pids);
+	GedcomxDocument persons(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam String pids);
 
 	@GetExchange("/tree/persons/{personId}")
-	JsonNode person(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	GedcomxDocument person(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
 	@PostExchange(url = "/tree/persons", contentType = FS_JSON)
 	ResponseEntity<Void> createPerson(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -62,16 +60,16 @@ interface FamilySearchApi {
 			@RequestHeader(REASON) String reason, @PathVariable String personId, @PathVariable String conclusionId);
 
 	@GetExchange(url = "/tree/search", accept = ATOM_JSON)
-	JsonNode searchTree(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
+	GedcomxFeed searchTree(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
 			@RequestParam Map<String, Object> conditions);
 
 	// Relationships
 
 	@GetExchange("/tree/persons/{personId}/families")
-	JsonNode families(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	GedcomxDocument families(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
 	@GetExchange("/tree/couple-relationships/{relationshipId}")
-	JsonNode couple(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String relationshipId);
+	GedcomxDocument couple(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String relationshipId);
 
 	@PostExchange(url = "/tree/relationships", contentType = FS_JSON)
 	ResponseEntity<Void> createRelationship(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -92,14 +90,14 @@ interface FamilySearchApi {
 	// Sources
 
 	@GetExchange("/tree/persons/{personId}/sources")
-	JsonNode sources(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	GedcomxDocument sources(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
 	@DeleteExchange(url = "/tree/persons/{personId}/source-references/{referenceId}", contentType = FS_JSON)
 	ResponseEntity<Void> detachSource(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
 			@RequestHeader(REASON) String reason, @PathVariable String personId, @PathVariable String referenceId);
 
 	@GetExchange("/sources/descriptions/{sourceId}")
-	JsonNode source(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String sourceId);
+	GedcomxDocument source(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String sourceId);
 
 	@PostExchange(url = "/sources/descriptions", contentType = FS_JSON)
 	ResponseEntity<Void> createSource(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -116,7 +114,7 @@ interface FamilySearchApi {
 	// Notes
 
 	@GetExchange("/tree/persons/{personId}/notes")
-	JsonNode notes(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	GedcomxDocument notes(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
 	@PostExchange(url = "/tree/persons/{personId}/notes", contentType = FS_JSON)
 	ResponseEntity<Void> createNote(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -133,7 +131,7 @@ interface FamilySearchApi {
 	// Memories
 
 	@GetExchange("/tree/persons/{personId}/memories")
-	JsonNode memories(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	GedcomxDocument memories(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
 	@PostExchange("/tree/persons/{personId}/memories")
 	ResponseEntity<Void> uploadMemory(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -142,7 +140,7 @@ interface FamilySearchApi {
 			@RequestParam Map<String, Object> description, @RequestBody byte[] content);
 
 	@GetExchange("/memories/memories/{memoryId}")
-	JsonNode memory(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String memoryId);
+	GedcomxDocument memory(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String memoryId);
 
 	@DeleteExchange(url = "/memories/memories/{memoryId}", contentType = FS_JSON)
 	ResponseEntity<Void> deleteMemory(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
@@ -158,7 +156,7 @@ interface FamilySearchApi {
 			@PathVariable String survivorId, @PathVariable String duplicateId);
 
 	@GetExchange("/tree/persons/{survivorId}/merges/{duplicateId}")
-	JsonNode mergeAnalysis(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String survivorId,
+	MergeAnalyses mergeAnalysis(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String survivorId,
 			@PathVariable String duplicateId);
 
 	@PostExchange(url = "/tree/persons/{survivorId}/merges/{duplicateId}", contentType = FS_JSON)
@@ -173,7 +171,7 @@ interface FamilySearchApi {
 	// History
 
 	@GetExchange(url = "/tree/persons/{personId}/changes", accept = ATOM_JSON)
-	JsonNode changes(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId,
+	GedcomxFeed changes(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId,
 			@RequestParam(required = false) String from);
 
 	@PostExchange(url = "/tree/changes/{changeId}/restore", contentType = FS_JSON)
@@ -183,10 +181,10 @@ interface FamilySearchApi {
 	// Places and records
 
 	@GetExchange(url = "/places/search", accept = ATOM_JSON)
-	JsonNode searchPlaces(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam String q,
+	GedcomxFeed searchPlaces(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @RequestParam String q,
 			@RequestParam int count);
 
 	@GetExchange("/records/personas/{recordId}")
-	JsonNode record(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String recordId);
+	GedcomxDocument record(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String recordId);
 
 }

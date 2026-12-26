@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.PeopleView.Card;
 import io.github.nixel2007.familysearch.client.PeopleView.Child;
 import io.github.nixel2007.familysearch.client.PeopleView.Failure;
@@ -23,7 +24,6 @@ import io.github.nixel2007.familysearch.client.PeopleView.Parents;
 import io.github.nixel2007.familysearch.client.PeopleView.Spouse;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
 import io.github.nixel2007.familysearch.client.RelativesView.RelativeView;
-import tools.jackson.databind.JsonNode;
 
 import org.springframework.web.client.RestClient;
 
@@ -89,7 +89,7 @@ public class FamilySearchPeople {
 		}
 
 		private PeopleView read(List<String> ids) {
-			Map<String, JsonNode> listed = readList(ids.stream().filter(FamilySearchHttp::isId).toList());
+			Map<String, Person> listed = readList(ids.stream().filter(FamilySearchHttp::isId).toList());
 			List<Callable<Card>> tasks = ids.stream()
 				.<Callable<Card>>map((id) -> () -> card(id, listed.get(id)))
 				.toList();
@@ -115,15 +115,14 @@ public class FamilySearchPeople {
 		/**
 		 * Whoever is missing here is read alone later, which also tells why.
 		 */
-		private Map<String, JsonNode> readList(List<String> ids) {
-			Map<String, JsonNode> people = new HashMap<>();
+		private Map<String, Person> readList(List<String> ids) {
+			Map<String, Person> people = new HashMap<>();
 			if (ids.isEmpty()) {
 				return people;
 			}
 			try {
-				read("list of people", () -> this.api.persons(this.bearer, String.join(",", ids))).path("persons")
-					.valueStream()
-					.forEach((person) -> people.put(Gedcomx.text(person.path("id")), person));
+				read("list of people", () -> this.api.persons(this.bearer, String.join(",", ids))).persons()
+					.forEach((person) -> people.put(person.id(), person));
 			}
 			catch (FamilySearchException ex) {
 				rethrowIfSessionExpired(ex);
@@ -131,9 +130,9 @@ public class FamilySearchPeople {
 			return people;
 		}
 
-		private Card card(String requestedId, JsonNode listed) {
+		private Card card(String requestedId, Person listed) {
 			String id = requestedId;
-			JsonNode person = listed;
+			Person person = listed;
 			for (int merges = 0; person == null; merges++) {
 				try {
 					person = readAlone(id);
@@ -155,21 +154,18 @@ public class FamilySearchPeople {
 					spouses(family), children(family));
 		}
 
-		private JsonNode readAlone(String id) {
+		private Person readAlone(String id) {
 			FamilySearchHttp.requireId(id);
 			String subject = "person " + id;
-			JsonNode person = read(subject, () -> this.api.person(this.bearer, id)).path("persons").path(0);
-			if (person.isMissingNode()) {
-				throw FamilySearchHttp.notFound(subject);
-			}
-			return person;
+			return read(subject, () -> this.api.person(this.bearer, id)).person()
+				.orElseThrow(() -> FamilySearchHttp.notFound(subject));
 		}
 
 		private RelativesView readFamily(String id) {
 			return Gedcomx.relatives(id, read("family of " + id, () -> this.api.families(this.bearer, id)));
 		}
 
-		private JsonNode read(String subject, Supplier<JsonNode> request) {
+		private GedcomxDocument read(String subject, Supplier<GedcomxDocument> request) {
 			return patiently(() -> FamilySearchPeople.this.http.read(subject, request));
 		}
 
