@@ -97,10 +97,11 @@ class HistoryTests {
 
 	@Test
 	void restoresChangeAndPerson() {
-		expectRestore(TREE + "/changes/c-1_0_0/restore");
+		expectRestore(TREE + "/changes/person.TEST-AAA.c-1_0_0/restore");
 		expectRestore(TREE + "/persons/TEST-AAA/restore");
 
-		assertThat(this.history.restoreChange("token-1", "c-1_0_0", REASON).id()).isEqualTo("c-1_0_0");
+		assertThat(this.history.restoreChange("token-1", "person.TEST-AAA.c-1_0_0", REASON).id())
+			.isEqualTo("person.TEST-AAA.c-1_0_0");
 		assertThat(this.history.restorePerson("token-1", "TEST-AAA", REASON).id()).isEqualTo("TEST-AAA");
 	}
 
@@ -111,6 +112,8 @@ class HistoryTests {
 		assertThatIllegalArgumentException().isThrownBy(() -> this.history.restoreChange("token-1", "c-1_0_0", null));
 		assertThatExceptionOfType(FamilySearchException.class)
 			.isThrownBy(() -> this.history.restoreChange("token-1", "../persons/TEST-AAA", REASON));
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.history.restoreChange("token-1", "person..", REASON));
 	}
 
 	private void read(String url, String body) {

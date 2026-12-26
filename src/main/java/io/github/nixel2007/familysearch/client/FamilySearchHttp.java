@@ -36,7 +36,11 @@ class FamilySearchHttp {
 
 	private static final Pattern ID = Pattern.compile("[A-Z0-9]{4}-[A-Z0-9]{3,4}");
 
-	private static final Pattern INNER_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*");
+	/**
+	 * Dots only join parts, as in {@code person.KWCB-XXX.<change>}, so an id never leads
+	 * to another address.
+	 */
+	private static final Pattern INNER_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*");
 
 	private static final Pattern PERSON_IN_URL = Pattern.compile("/persons/([A-Z0-9]{4}-[A-Z0-9]{3,4})(?![A-Z0-9])");
 
