@@ -32,8 +32,8 @@ class EditTools {
 	private static final String PLACE_ID = "Id of the same place from search_places. Without it FamilySearch does not "
 			+ "know which place the text means";
 
-	private static final String TAGS = "Any of Name, Gender, Birth, Christening, Death, Burial, Cremation, Stillbirth, "
-			+ "BarMitzvah. Others are not accepted";
+	private static final String TAGS = "Name (the birth name), Gender, Birth, Christening, Death, Burial, Cremation, "
+			+ "Stillbirth or BarMitzvah. For any other fact or name give its id from get_person";
 
 	private final FamilySearchEditor editor;
 

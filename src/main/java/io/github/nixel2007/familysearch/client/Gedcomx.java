@@ -181,7 +181,10 @@ final class Gedcomx {
 						source.map(SourceDescription::title).orElse(null),
 						source.map(SourceDescription::about).orElse(null), source.map(Gedcomx::citation).orElse(null),
 						source.map(SourceDescription::note).orElse(null),
-						reference.tags().stream().map((tag) -> shortType(tag.resource())).toList());
+						reference.tags()
+							.stream()
+							.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
+							.toList());
 			})
 			.toList();
 	}
