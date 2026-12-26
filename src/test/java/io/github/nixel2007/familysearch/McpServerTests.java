@@ -97,6 +97,15 @@ class McpServerTests {
 		uploadToken();
 		String accessToken = refresh(JsonPath.read(authorize(), "$.refresh_token"));
 
+		this.mvc
+			.perform(rpc("initialize", "{\"protocolVersion\": \"2025-11-25\", \"capabilities\": {}, "
+					+ "\"clientInfo\": {\"name\": \"test\", \"version\": \"1\"}}")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.serverInfo.name").value("familysearch-mcp"))
+			.andExpect(jsonPath("$.result.serverInfo.title").value("FamilySearch"))
+			.andExpect(jsonPath("$.result.serverInfo.description", containsString("дерев")))
+			.andExpect(jsonPath("$.result.instructions", containsString("search_tree")));
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.tools[*].name",
