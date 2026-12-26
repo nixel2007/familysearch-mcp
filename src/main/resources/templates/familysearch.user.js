@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         FamilySearch → MCP
 // @namespace    [(${publicUrl})]
-// @version      2
+// @description  Sends your FamilySearch session to your MCP server, so that Claude can work in your account
+// @version      3
 // @match        https://www.familysearch.org/*
 // @noframes
 // @grant        GM_xmlhttpRequest

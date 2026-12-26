@@ -256,7 +256,8 @@ class McpServerTests {
 
 	@Test
 	void userscriptIsReadyToInstall() throws Exception {
-		assertThat(sessionPage()).contains("// @connect      localhost", "url: 'http://localhost/api/session'")
+		assertThat(sessionPage()).containsPattern("// @description +\\S+")
+			.contains("// @connect      localhost","url: 'http://localhost/api/session'")
 			.doesNotContain("${");
 	}
 
