@@ -3,12 +3,17 @@ package io.github.nixel2007.familysearch.client;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.github.nixel2007.familysearch.client.ChangesView.Change;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchException.Reason;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Permission;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Attribution;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Merge;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
 import io.github.nixel2007.familysearch.client.MergeView.Choices;
 import io.github.nixel2007.familysearch.client.MergeView.Conflict;
@@ -25,10 +30,16 @@ public class FamilySearchMerge {
 
 	private static final String PERSONS = "/platform/tree/persons/";
 
+	private static final String UNDO_MERGE = "https://www.familysearch.org/service/tree/tree-data/merge/person/%s"
+			+ "/changes/%s/undomerge";
+
 	private final FamilySearchHttp http;
+
+	private final FamilySearchHistory history;
 
 	public FamilySearchMerge(RestClient restClient) {
 		this.http = new FamilySearchHttp(restClient);
+		this.history = new FamilySearchHistory(restClient);
 	}
 
 	/**
@@ -72,6 +83,70 @@ public class FamilySearchMerge {
 		}
 		this.http.post(token, path, GedcomxDocument.of(plan(analyse(token, path, subject), choices)), reason, subject);
 		return new Result("Merged, " + duplicateId + " now leads to " + survivorId, survivorId, null);
+	}
+
+	/**
+	 * The documented API cannot undo a merge, so this is the request that the website
+	 * sends itself.
+	 */
+	public Result undo(String token, String survivorId, String duplicateId, boolean notAMatch, String reason) {
+		FamilySearchHttp.requireReason(reason);
+		String mergeId = findMerge(token, survivorId, duplicateId);
+		try {
+			this.http.put(token, UNDO_MERGE.formatted(duplicateId, mergeId), new Undo(reason),
+					"undoing the merge of " + duplicateId + " into " + survivorId);
+		}
+		catch (FamilySearchException ex) {
+			if (ex.reason() != Reason.REJECTED) {
+				throw ex;
+			}
+			throw new FamilySearchException(Reason.REJECTED, ex.getMessage()
+					+ " It can be undone only until the survivor is changed. Otherwise bring the duplicate back with "
+					+ "restore_person and delete the copies.");
+		}
+		return new Result("Merge undone" + (notAMatch ? markAsDifferent(token, survivorId, duplicateId, reason) : ""),
+				duplicateId, null);
+	}
+
+	private record Undo(String reason) {
+	}
+
+	/**
+	 * One merge has the same id in both histories, up to the number of the entry.
+	 */
+	private String findMerge(String token, String survivorId, String duplicateId) {
+		Set<String> removals = changes(token, duplicateId).filter((change) -> "Person Removed".equals(change.title()))
+			.map((change) -> transaction(change.id()))
+			.collect(Collectors.toSet());
+		return changes(token, survivorId).filter((change) -> "Person Merged".equals(change.title()))
+			.map(Change::id)
+			.filter((id) -> removals.contains(transaction(id)))
+			.findFirst()
+			.map(FamilySearchHttp::requireInnerId)
+			.orElseThrow(() -> FamilySearchHttp.notFound("merge of " + duplicateId + " into " + survivorId));
+	}
+
+	private Stream<Change> changes(String token, String personId) {
+		return this.history.changes(token, personId, null).changes().stream();
+	}
+
+	private static String transaction(String changeId) {
+		return changeId.replaceFirst("(_\\d+){2}$", "");
+	}
+
+	/**
+	 * The merge is already undone here, so a failure is only mentioned.
+	 */
+	private String markAsDifferent(String token, String survivorId, String duplicateId, String reason) {
+		try {
+			this.http.post(token, PERSONS + survivorId + "/not-a-match",
+					GedcomxDocument.of(Person.mention(duplicateId, new Attribution(reason))),
+					"marking " + survivorId + " and " + duplicateId + " as different people");
+			return ", the two are marked as different people";
+		}
+		catch (FamilySearchException ex) {
+			return ", but the two are not marked as different people. " + ex.getMessage();
+		}
 	}
 
 	private static Merge plan(Analysis analysis, Choices choices) {

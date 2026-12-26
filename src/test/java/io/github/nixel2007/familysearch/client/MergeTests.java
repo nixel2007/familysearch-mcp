@@ -9,10 +9,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
 import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +26,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class MergeTests {
@@ -135,6 +139,77 @@ class MergeTests {
 				() -> this.merge.merge("token-1", "TEST-AAA", "TEST-AAA", new Choices(null, null), REASON));
 		assertThatIllegalArgumentException().isThrownBy(
 				() -> this.merge.merge("token-1", "TEST-AAA", "TEST-BBB", new Choices(null, null), " "));
+	}
+
+	@Test
+	void undoesMergeFoundInHistoryAndMarksPeopleAsDifferent() {
+		readHistory();
+		expectUndo().andRespond(withNoContent());
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match"))
+			.andExpect(method(HttpMethod.POST))
+			.andExpect(content().json("""
+					{"persons": [{"id": "TEST-BBB", "attribution": {"changeMessage": "Проверка сервера"}}]}
+					""", JsonCompareMode.STRICT))
+			.andRespond(withNoContent());
+
+		assertThat(this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", true, REASON).id()).isEqualTo("TEST-BBB");
+	}
+
+	@Test
+	void undoneMergeIsReportedEvenWhenMarkingFails() {
+		readHistory();
+		expectUndo().andRespond(withNoContent());
+		this.familySearch.expect(requestTo(PERSONS + "TEST-AAA/not-a-match"))
+			.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThat(this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", true, REASON).done())
+			.contains("Merge undone", "not marked");
+	}
+
+	@Test
+	void pointsToRestoringWhenMergeCannotBeUndone() {
+		readHistory();
+		expectUndo().andRespond(withStatus(HttpStatus.CONFLICT));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", false, REASON))
+			.withMessageContaining("restore_person")
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.REJECTED));
+	}
+
+	@Test
+	void undoesOnlyMergeOfTheseTwo() {
+		read(PERSONS + "TEST-BBB/changes", """
+				{"entries": [{"id": "m-9_1_0", "title": "Person Removed"}]}
+				""");
+		read(PERSONS + "TEST-AAA/changes", """
+				{"entries": [{"id": "m-1_0_0", "title": "Person Merged"}]}
+				""");
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", false, REASON))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.merge.undo("token-1", "TEST-AAA", "TEST-BBB", false, " "));
+	}
+
+	private void readHistory() {
+		read(PERSONS + "TEST-BBB/changes", """
+				{"entries": [{"id": "m-2_1_0", "title": "Person Removed"}, {"id": "c-1_0_0", "title": "Person Created"}]}
+				""");
+		read(PERSONS + "TEST-AAA/changes", """
+				{"entries": [{"id": "m-2_2_0", "title": "Occupation Added"}, {"id": "m-2_0_0", "title": "Person Merged"},
+				  {"id": "m-1_0_0", "title": "Person Merged"}]}
+				""");
+	}
+
+	private ResponseActions expectUndo() {
+		return this.familySearch
+			.expect(requestTo("https://www.familysearch.org/service/tree/tree-data/merge/person/TEST-BBB/changes/"
+					+ "m-2_0_0/undomerge"))
+			.andExpect(method(HttpMethod.PUT))
+			.andExpect(header(HttpHeaders.CONTENT_TYPE, "application/json"))
+			.andExpect(content().json("{\"reason\": \"Проверка сервера\"}", JsonCompareMode.STRICT));
 	}
 
 	private void allow(String methods, String warning) {

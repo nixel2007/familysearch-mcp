@@ -47,6 +47,10 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			return new Person(null, living, gender, List.of(name), facts, null, null, attribution);
 		}
 
+		static Person mention(String id, Attribution attribution) {
+			return new Person(id, null, null, null, null, null, null, attribution);
+		}
+
 		static Person change(String id, Gender gender) {
 			return new Person(id, null, gender, null, null, null, null, null);
 		}

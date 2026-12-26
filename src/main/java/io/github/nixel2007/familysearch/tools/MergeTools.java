@@ -41,7 +41,7 @@ class MergeTools {
 	@McpTool(name = "merge_people", title = "Merge duplicates",
 			description = "Merges a duplicate into another person. Everything only the duplicate has is copied and in "
 					+ "conflicts the survivor's version stays, unless told otherwise. Run compare_people first and "
-					+ "make sure by the sources that this is one person: undoing a merge takes restore_person and removing the copies. The tree is shared "
+					+ "make sure by the sources that this is one person: undo_merge works only until the survivor is changed. The tree is shared "
 					+ "worldwide, so others will see this edit.")
 	Result mergePeople(@McpToolParam(description = SURVIVOR, required = true) String survivorId,
 			@McpToolParam(description = DUPLICATE, required = true) String duplicateId,
@@ -53,6 +53,20 @@ class MergeTools {
 					required = true) String reason) {
 		return this.merge.merge(this.session.token(), survivorId, duplicateId,
 				new MergeView.Choices(takeFromDuplicate, leaveOut), reason);
+	}
+
+	@McpTool(name = "undo_merge", title = "Undo merge",
+			description = "Undoes a merge completely: the duplicate comes back and everything copied leaves the "
+					+ "survivor. Works only until the survivor is changed after the merge. If it is refused, use "
+					+ "restore_person and delete the copies. The tree is shared worldwide, so others will see this "
+					+ "edit.")
+	Result undoMerge(@McpToolParam(description = "Id of the person who stayed", required = true) String survivorId,
+			@McpToolParam(description = "Id of the duplicate, which was merged", required = true) String duplicateId,
+			@McpToolParam(description = "Also mark the two as different people, so that they are not offered as "
+					+ "duplicates again. Default false", required = false) Boolean notAMatch,
+			@McpToolParam(description = "Why these are different people, citing the sources. Shown in the change "
+					+ "history", required = true) String reason) {
+		return this.merge.undo(this.session.token(), survivorId, duplicateId, Boolean.TRUE.equals(notAMatch), reason);
 	}
 
 }

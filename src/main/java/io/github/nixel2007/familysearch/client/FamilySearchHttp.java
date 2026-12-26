@@ -122,6 +122,16 @@ class FamilySearchHttp {
 			.header(REASON, encoded(reason)), token, subject);
 	}
 
+	/**
+	 * For the website's own services, which take plain JSON.
+	 */
+	void put(String token, String url, Record body, String subject) {
+		send(this.restClient.put()
+			.uri(url)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(this.jsonMapper.writeValueAsBytes(body)), token, subject);
+	}
+
 	Written upload(String token, String path, Map<String, Object> parameters, MediaType mediaType, byte[] content,
 			String subject) {
 		String filename = "memory." + mediaType.getSubtype();
