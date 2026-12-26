@@ -134,7 +134,8 @@ class McpServerTests {
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
 							"save_source", "detach_source", "delete_source", "save_note", "delete_note",
-							"compare_people", "merge_people", "undo_merge","get_changes", "restore_change", "restore_person","add_story", "create_upload_link", "delete_memory")))
+							"compare_people", "merge_people", "undo_merge", "mark_not_a_match",
+							"unmark_not_a_match", "get_not_a_match", "get_changes", "restore_change", "restore_person","add_story", "create_upload_link", "delete_memory")))
 			.andExpect(jsonPath("$.result.tools[?(@.name == 'restore_change')].description",
 					hasItem(containsString("save_fact"))))
 			.andExpect(content().string(not(matchesPattern(CYRILLIC))));

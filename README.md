@@ -19,7 +19,7 @@ This is an unofficial project and is not affiliated with FamilySearch.
 | Sources and notes | `add_source`, `save_source`, `detach_source`, `delete_source`, `save_note`, `delete_note` |
 | Memories | `create_upload_link`, `add_story`, `delete_memory` |
 | Matches | `find_duplicates`, `find_record_hints` |
-| Duplicates | `compare_people`, `merge_people`, `undo_merge` |
+| Duplicates | `compare_people`, `merge_people`, `undo_merge`, `get_not_a_match`, `mark_not_a_match`, `unmark_not_a_match` |
 | History | `get_changes`, `restore_change`, `restore_person` |
 
 ## How sign-in works
