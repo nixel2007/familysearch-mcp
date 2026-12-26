@@ -22,6 +22,7 @@ import io.github.nixel2007.familysearch.client.MergeAnalyses.MergeAnalysis;
 import io.github.nixel2007.familysearch.client.MergeView.Choices;
 import io.github.nixel2007.familysearch.client.MergeView.Conflict;
 import io.github.nixel2007.familysearch.client.MergeView.Item;
+import io.github.nixel2007.familysearch.client.NotAMatchList.Declaration;
 
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -119,15 +120,17 @@ public class FamilySearchMerge {
 	}
 
 	public DifferentPeopleView different(String token, String personId) {
+		return new DifferentPeopleView(personId,
+				declarations(token, personId).map((mark) -> new Mark(mark.id(), mark.reason())).toList());
+	}
+
+	private Stream<Declaration> declarations(String token, String personId) {
 		FamilySearchHttp.requireId(personId);
-		List<Mark> marks = this.http
-			.read("people marked as different from " + personId, () -> this.api.notAMatch(bearer(token), personId))
+		return this.http
+			.read("people marked as different from " + personId, NotAMatchList.EMPTY,
+					() -> this.api.notAMatch(bearer(token), personId))
 			.persons()
-			.stream()
-			.map((person) -> new Mark(person.id(),
-					(person.attribution() != null) ? person.attribution().changeMessage() : null))
-			.toList();
-		return new DifferentPeopleView(personId, marks);
+			.stream();
 	}
 
 	public Result markDifferent(String token, String personId, String otherId, String reason) {
@@ -142,8 +145,13 @@ public class FamilySearchMerge {
 	public Result unmarkDifferent(String token, String personId, String otherId, String reason) {
 		FamilySearchHttp.requireReason(reason);
 		requireDifferent(personId, otherId);
-		this.http.write("taking back the mark that " + personId + " and " + otherId + " are different people",
-				() -> this.api.unmarkNotAMatch(bearer(token), encoded(reason), personId, otherId));
+		String subject = "mark that " + personId + " and " + otherId + " are different people";
+		String markId = declarations(token, personId).filter((mark) -> otherId.equals(mark.id()))
+			.findFirst()
+			.flatMap(Declaration::markId)
+			.orElseThrow(() -> FamilySearchHttp.notFound(subject));
+		this.http.write(subject + " (" + markId + ")",
+				() -> this.api.unmarkNotAMatch(bearer(token), encoded(reason), personId, markId));
 		return new Result("The two are no longer marked as different people", otherId, null);
 	}
 

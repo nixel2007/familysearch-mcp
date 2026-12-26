@@ -171,11 +171,11 @@ interface FamilySearchApi {
 			@RequestBody GedcomxDocument document);
 
 	@GetExchange("/tree/persons/{personId}/not-a-match")
-	GedcomxDocument notAMatch(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
+	NotAMatchList notAMatch(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer, @PathVariable String personId);
 
-	@DeleteExchange(url = "/tree/persons/{personId}/not-a-match/{otherId}", contentType = FS_JSON)
+	@DeleteExchange(url = "/tree/persons/{personId}/not-a-match", contentType = FS_JSON)
 	ResponseEntity<Void> unmarkNotAMatch(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
-			@RequestHeader(REASON) String reason, @PathVariable String personId, @PathVariable String otherId);
+			@RequestHeader(REASON) String reason, @PathVariable String personId, @RequestParam("id") String markId);
 
 	@PostExchange(url = "/tree/persons/{personId}/not-a-match", contentType = FS_JSON)
 	ResponseEntity<Void> markNotAMatch(@RequestHeader(HttpHeaders.AUTHORIZATION) String bearer,
