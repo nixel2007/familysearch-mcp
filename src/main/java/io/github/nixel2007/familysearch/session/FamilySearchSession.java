@@ -14,8 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Токен сессии владельца. Живёт только в памяти: после перезапуска его нужно передать
- * заново.
+ * Токен сессии владельца. Хранится в зашифрованной базе и переживает перезапуск.
  */
 @Component
 public class FamilySearchSession {
@@ -23,6 +22,8 @@ public class FamilySearchSession {
 	private static final Logger log = LoggerFactory.getLogger(FamilySearchSession.class);
 
 	private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9._~+/=-]{10,2000}");
+
+	private static final String STORED_TOKEN = "familysearch-token";
 
 	private final AtomicReference<String> token = new AtomicReference<>();
 
@@ -33,6 +34,7 @@ public class FamilySearchSession {
 	public FamilySearchSession(FamilySearchClient client, SecretStore store) {
 		this.client = client;
 		this.store = store;
+		store.find(STORED_TOKEN).ifPresent(this.token::set);
 	}
 
 	/**
@@ -46,6 +48,7 @@ public class FamilySearchSession {
 		}
 		String user = this.client.currentUser(candidate);
 		this.token.set(candidate);
+		this.store.save(STORED_TOKEN, candidate);
 		return user;
 	}
 
@@ -59,7 +62,7 @@ public class FamilySearchSession {
 		return current;
 	}
 
-	@Scheduled(initialDelayString = "PT25M", fixedDelayString = "PT25M")
+	@Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT25M")
 	public void keepAlive() {
 		String current = this.token.get();
 		if (current == null) {
@@ -69,8 +72,8 @@ public class FamilySearchSession {
 			this.client.currentUser(current);
 		}
 		catch (FamilySearchException ex) {
-			if (ex.reason() == Reason.SESSION_EXPIRED) {
-				this.token.compareAndSet(current, null);
+			if (ex.reason() == Reason.SESSION_EXPIRED && this.token.compareAndSet(current, null)) {
+				this.store.delete(STORED_TOKEN);
 			}
 			log.warn("Не удалось продлить сессию FamilySearch: {}", ex.reason());
 		}

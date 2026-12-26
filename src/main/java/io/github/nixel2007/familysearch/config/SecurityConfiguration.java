@@ -49,6 +49,7 @@ class SecurityConfiguration {
 			.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated())
 			.with(mcpServerOAuth2(), (mcp) -> {
 				mcp.authorizationServer(properties.publicUrl());
+				mcp.resourceName("FamilySearch");
 				mcp.jwtDecoder(jwtDecoder);
 				mcp.validateAudienceClaim(true);
 			})

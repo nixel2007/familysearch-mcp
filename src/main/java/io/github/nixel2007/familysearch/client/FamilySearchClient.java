@@ -1,6 +1,8 @@
 package io.github.nixel2007.familysearch.client;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -128,8 +130,20 @@ public class FamilySearchClient {
 		if (type == null) {
 			return null;
 		}
-		return type.startsWith("data:,") ? type.substring("data:,".length())
+		return type.startsWith("data:,") ? decode(type.substring("data:,".length()))
 				: type.substring(type.lastIndexOf('/') + 1);
+	}
+
+	/**
+	 * Свои названия фактов FamilySearch отдаёт в URL-кодировке, но изредка и как есть.
+	 */
+	private static String decode(String value) {
+		try {
+			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+		}
+		catch (IllegalArgumentException ex) {
+			return value;
+		}
 	}
 
 }

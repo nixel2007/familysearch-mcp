@@ -15,9 +15,11 @@ import org.springframework.util.Assert;
  * короткими значениями сервер не запускается.
  */
 @ConfigurationProperties("app")
-public record AppProperties(String publicUrl, String ownerName, String ownerPassword, String clientSecret) {
+public record AppProperties(String publicUrl, String ownerName, String ownerPassword, String clientSecret,
+		String dataDir) {
 
 	public AppProperties {
+		Assert.hasText(dataDir, "Не задан APP_DATA_DIR");
 		Assert.hasText(publicUrl, "Не задан APP_PUBLIC_URL");
 		Assert.hasText(ownerName, "Не задан APP_OWNER_NAME");
 		Assert.isTrue(ownerPassword != null && ownerPassword.length() >= 16,
@@ -31,10 +33,17 @@ public record AppProperties(String publicUrl, String ownerName, String ownerPass
 	 * секрет, из которого получен.
 	 */
 	public String uploadKey() {
+		return deriveKey("session-upload");
+	}
+
+	/**
+	 * Отдельный ключ под каждую задачу, полученный из секрета клиента.
+	 */
+	public String deriveKey(String purpose) {
 		try {
 			Mac mac = Mac.getInstance("HmacSHA256");
 			mac.init(new SecretKeySpec(this.clientSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-			byte[] key = mac.doFinal("session-upload".getBytes(StandardCharsets.UTF_8));
+			byte[] key = mac.doFinal(purpose.getBytes(StandardCharsets.UTF_8));
 			return Base64.getUrlEncoder().withoutPadding().encodeToString(key);
 		}
 		catch (GeneralSecurityException ex) {

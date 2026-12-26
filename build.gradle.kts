@@ -22,6 +22,7 @@ extra["springAiVersion"] = "2.1.1"
 
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
+	implementation("org.springframework.boot:spring-boot-starter-jdbc")
 	implementation("org.springframework.boot:spring-boot-starter-restclient")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
 	implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
@@ -29,6 +30,7 @@ dependencies {
 	implementation("org.springaicommunity:mcp-authorization-server-spring-boot:0.1.15")
 	implementation("org.springaicommunity:mcp-server-security-spring-boot:0.1.15")
 	implementation("org.springframework.ai:spring-ai-starter-mcp-server-webmvc")
+	runtimeOnly("com.h2database:h2")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-restclient-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server-test")
