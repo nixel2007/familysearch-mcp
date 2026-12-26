@@ -5,8 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
 import io.github.nixel2007.familysearch.client.EditView.Fact;
@@ -26,9 +28,14 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceReference;
 import tools.jackson.databind.JsonNode;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.bearer;
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.encoded;
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.requireId;
+import static io.github.nixel2007.familysearch.client.FamilySearchHttp.requireInnerId;
 import static io.github.nixel2007.familysearch.client.FamilySearchHttp.requireReason;
 import static io.github.nixel2007.familysearch.client.GedcomxDocument.GEDCOMX;
 
@@ -38,11 +45,12 @@ import static io.github.nixel2007.familysearch.client.GedcomxDocument.GEDCOMX;
  */
 public class FamilySearchEditor {
 
-	private static final String API = "https://api.familysearch.org";
+	/**
+	 * Documents refer to people and sources by full address.
+	 */
+	private static final String PERSON_ADDRESS = "https://api.familysearch.org/platform/tree/persons/";
 
-	private static final String TREE = "/platform/tree";
-
-	private static final String SOURCES = "/platform/sources/descriptions";
+	private static final String SOURCE_ADDRESS = "https://api.familysearch.org/platform/sources/descriptions/";
 
 	private static final Set<String> GEDCOMX_FACTS = Set.of("Adoption", "AdultChristening", "Annulment", "Baptism",
 			"BarMitzvah", "BatMitzvah", "Birth", "Blessing", "Burial", "Census", "Christening", "Circumcision",
@@ -57,8 +65,38 @@ public class FamilySearchEditor {
 
 	private final FamilySearchHttp http;
 
+	private final FamilySearchApi api;
+
 	public FamilySearchEditor(RestClient restClient) {
 		this.http = new FamilySearchHttp(restClient);
+		this.api = this.http.api();
+	}
+
+	/**
+	 * Whoever facts and names belong to: a person or a couple.
+	 */
+	private record Owner(String id, Function<String, JsonNode> read,
+			BiFunction<String, GedcomxDocument, Written> change) {
+	}
+
+	private Owner person(String token, String personId) {
+		requireId(personId);
+		return new Owner(personId,
+				(subject) -> this.http.read(subject, () -> this.api.person(bearer(token), personId))
+					.path("persons")
+					.path(0),
+				(subject, document) -> this.http.write(subject,
+						() -> this.api.changePerson(bearer(token), personId, document)));
+	}
+
+	private Owner couple(String token, String relationshipId) {
+		requireId(relationshipId);
+		return new Owner(relationshipId,
+				(subject) -> this.http.read(subject, () -> this.api.couple(bearer(token), relationshipId))
+					.path("relationships")
+					.path(0),
+				(subject, document) -> this.http.write(subject,
+						() -> this.api.changeCouple(bearer(token), relationshipId, document)));
 	}
 
 	public Result createPerson(String token, NewPerson person, String reason) {
@@ -74,37 +112,40 @@ public class FamilySearchEditor {
 		Name name = new Name(GEDCOMX + "BirthName", person.given(), person.surname(), true);
 		Person body = Person.create(person.living(), new Gender(sexType(person.sex()), null),
 				GedcomxDocument.Name.of(null, name, null), facts, attribution);
-		Written written = this.http.post(token, TREE + "/persons", GedcomxDocument.of(body), "creating a person");
+		Written written = this.http.write("creating a person",
+				() -> this.api.createPerson(bearer(token), GedcomxDocument.of(body)));
 		return new Result("Person created", written.id(), null);
 	}
 
 	public Result deletePerson(String token, String personId, String reason) {
 		requireReason(reason);
-		this.http.delete(token, person(personId), reason, "deleting " + personId);
+		requireId(personId);
+		this.http.write("deleting " + personId,
+				() -> this.api.deletePerson(bearer(token), encoded(reason), personId));
 		return new Result("Person deleted from the tree", personId, null);
 	}
 
 	public Result saveFact(String token, String personId, String factId, Fact fact, String reason) {
-		return saveFact(token, person(personId), "persons", personId, factId, fact, reason,
+		return saveFact(person(token, personId), factId, fact, reason,
 				(body) -> GedcomxDocument.of(Person.change(personId, body)));
 	}
 
 	public Result saveCoupleFact(String token, String relationshipId, String factId, Fact fact, String reason) {
-		return saveFact(token, relationship("couple", relationshipId), "relationships", relationshipId, factId, fact,
-				reason, (body) -> GedcomxDocument.of(Couple.change(relationshipId, body)));
+		return saveFact(couple(token, relationshipId), factId, fact, reason,
+				(body) -> GedcomxDocument.of(Couple.change(relationshipId, body)));
 	}
 
-	private Result saveFact(String token, String path, String kind, String ownerId, String factId, Fact fact,
-			String reason, Function<GedcomxDocument.Fact, GedcomxDocument> document) {
+	private Result saveFact(Owner owner, String factId, Fact fact, String reason,
+			Function<GedcomxDocument.Fact, GedcomxDocument> document) {
 		Attribution attribution = attribution(reason);
-		String subject = "fact of " + ownerId;
+		String subject = "fact of " + owner.id();
 		String before = null;
 		String type = (fact.type() != null) ? factType(fact.type()) : null;
 		Fact merged = fact;
 		if (factId != null) {
-			JsonNode old = conclusion(this.http.get(token, path, subject).path(kind).path(0), "facts", factId);
+			JsonNode old = conclusion(owner.read().apply(subject), "facts", factId);
 			if (old == null) {
-				throw FamilySearchHttp.notFound("fact " + factId + " of " + ownerId);
+				throw FamilySearchHttp.notFound("fact " + factId + " of " + owner.id());
 			}
 			before = Gedcomx.describe(old);
 			type = (type != null) ? type : old.path("type").asString();
@@ -118,18 +159,18 @@ public class FamilySearchEditor {
 			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
 		}
 		if (factId == null) {
-			List<String> same = ids(this.http.get(token, path, subject).path(kind).path(0).path("facts"),
+			List<String> same = ids(owner.read().apply(subject).path("facts"),
 					(node) -> Gedcomx.alreadySays(node, body));
 			if (!same.isEmpty()) {
 				return new Result("Nothing added, the same fact is there already", same.getFirst(), null);
 			}
 		}
-		Written written = this.http.post(token, path, document.apply(body), subject);
+		Written written = owner.change().apply(subject, document.apply(body));
 		if (factId != null) {
 			return new Result("Fact changed", factId, before);
 		}
 		String id = (written.id() != null) ? written.id()
-				: findAdded(token, path, kind, "facts", (node) -> Gedcomx.matches(node, body));
+				: findAdded(owner, "facts",(node) -> Gedcomx.matches(node, body));
 		return new Result("Fact added", id, null);
 	}
 
@@ -137,9 +178,9 @@ public class FamilySearchEditor {
 	 * FamilySearch does not name the id of a new fact or name, so it is found by content.
 	 * The edit itself has gone through by now, so not finding the id is not an error.
 	 */
-	private String findAdded(String token, String path, String kind, String field, Predicate<JsonNode> added) {
+	private static String findAdded(Owner owner, String field, Predicate<JsonNode> added) {
 		try {
-			List<String> ids = ids(this.http.get(token, path, "what was added").path(kind).path(0).path(field), added);
+			List<String> ids = ids(owner.read().apply("what was added").path(field), added);
 			return (ids.size() == 1) ? ids.getFirst() : null;
 		}
 		catch (FamilySearchException ex) {
@@ -153,12 +194,12 @@ public class FamilySearchEditor {
 
 	public Result saveName(String token, String personId, String nameId, Name name, String reason) {
 		Attribution attribution = attribution(reason);
-		String path = person(personId);
+		Owner person = person(token, personId);
 		String subject = "name of " + personId;
 		String before = null;
 		Name merged = new Name(nameType(name.type()), name.given(), name.surname(), name.preferred());
 		if (nameId != null) {
-			JsonNode old = conclusion(this.http.get(token, path, subject).path("persons").path(0), "names", nameId);
+			JsonNode old = conclusion(person.read().apply(subject), "names", nameId);
 			if (old == null) {
 				throw FamilySearchHttp.notFound("name " + nameId + " of " + personId);
 			}
@@ -172,32 +213,32 @@ public class FamilySearchEditor {
 		requireName(merged.given(), merged.surname());
 		GedcomxDocument.Name body = GedcomxDocument.Name.of(nameId, merged, attribution);
 		if (nameId == null) {
-			List<String> same = ids(this.http.get(token, path, subject).path("persons").path(0).path("names"),
+			List<String> same = ids(person.read().apply(subject).path("names"),
 					(node) -> Gedcomx.alreadySays(node, body));
 			if (!same.isEmpty()) {
 				return new Result("Nothing added, the same name is there already", same.getFirst(), null);
 			}
 		}
-		Written written = this.http.post(token, path, GedcomxDocument.of(Person.change(personId, body)), subject);
+		Written written = person.change().apply(subject, GedcomxDocument.of(Person.change(personId, body)));
 		if (nameId != null) {
 			return new Result("Name changed", nameId, before);
 		}
 		String id = (written.id() != null) ? written.id()
-				: findAdded(token, path, "persons", "names", (node) -> Gedcomx.matches(node, body));
+				: findAdded(person, "names",(node) -> Gedcomx.matches(node, body));
 		return new Result("Name added", id, null);
 	}
 
 	public Result setSex(String token, String personId, String sex, String reason) {
 		Person body = Person.change(personId, new Gender(sexType(sex), attribution(reason)));
-		this.http.post(token, person(personId), GedcomxDocument.of(body), "sex of " + personId);
+		person(token, personId).change().apply("sex of " + personId, GedcomxDocument.of(body));
 		return new Result("Sex changed", personId, null);
 	}
 
 	public Result deleteConclusion(String token, String personId, String conclusionId, String reason) {
 		requireReason(reason);
-		String path = person(personId);
+		requireInnerId(conclusionId);
 		String subject = "fact or name " + conclusionId + " of " + personId;
-		JsonNode person = this.http.get(token, path, subject).path("persons").path(0);
+		JsonNode person = person(token, personId).read().apply(subject);
 		JsonNode old = conclusion(person, "facts", conclusionId);
 		if (old == null) {
 			old = conclusion(person, "names", conclusionId);
@@ -205,8 +246,8 @@ public class FamilySearchEditor {
 		if (old == null) {
 			throw FamilySearchHttp.notFound(subject);
 		}
-		this.http.delete(token, path + "/conclusions/" + FamilySearchHttp.requireInnerId(conclusionId), reason,
-				subject);
+		this.http.write(subject,
+				() -> this.api.deleteConclusion(bearer(token), encoded(reason), personId, conclusionId));
 		return new Result("Deleted", conclusionId, Gedcomx.describe(old));
 	}
 
@@ -218,8 +259,8 @@ public class FamilySearchEditor {
 		}
 		ChildAndParents body = new ChildAndParents(parentReference(parent1Id), parentFacts(parent1Id, parent1Type),
 				parentReference(parent2Id), parentFacts(parent2Id, parent2Type), reference(childId), attribution);
-		Written written = this.http.post(token, TREE + "/relationships", GedcomxDocument.of(body),
-				"linking parents of " + childId);
+		Written written = this.http.write("linking parents of " + childId,
+				() -> this.api.createRelationship(bearer(token), GedcomxDocument.of(body)));
 		return new Result("Parents linked", written.id(), null);
 	}
 
@@ -228,33 +269,41 @@ public class FamilySearchEditor {
 		List<GedcomxDocument.Fact> facts = (marriage != null)
 				? List.of(GedcomxDocument.Fact.of(null, GEDCOMX + "Marriage", marriage, null)) : List.of();
 		Couple body = Couple.create(reference(person1Id), reference(person2Id), facts, attribution);
-		Written written = this.http.post(token, TREE + "/relationships", GedcomxDocument.of(body),
-				"linking spouses " + person1Id + " and " + person2Id);
+		Written written = this.http.write("linking spouses " + person1Id + " and " + person2Id,
+				() -> this.api.createRelationship(bearer(token), GedcomxDocument.of(body)));
 		return new Result("Spouses linked", written.id(), null);
 	}
 
 	public Result deleteRelationship(String token, String kind, String relationshipId, String reason) {
 		requireReason(reason);
-		this.http.delete(token, relationship(kind, relationshipId), reason, "relationship " + relationshipId);
+		Supplier<ResponseEntity<Void>> request = switch (String.valueOf(kind)) {
+			case "couple" -> () -> this.api.deleteCouple(bearer(token), encoded(reason), relationshipId);
+			case "parents" -> () -> this.api.deleteChildAndParents(bearer(token), encoded(reason), relationshipId);
+			default -> throw new IllegalArgumentException(
+					"Relationship kind must be couple (spouses) or parents (a child and parents).");
+		};
+		requireId(relationshipId);
+		this.http.write("relationship " + relationshipId, request);
 		return new Result("Relationship deleted, the people stay", relationshipId, null);
 	}
 
 	public Result addSource(String token, String personId, Source source, String reason) {
 		Attribution attribution = attribution(reason);
-		String path = person(personId);
+		Owner person = person(token, personId);
 		if (!StringUtils.hasText(source.title())) {
 			throw new IllegalArgumentException("Give the source title.");
 		}
-		Written created = this.http.post(token, SOURCES,
-				GedcomxDocument.of(SourceDescription.of(null, source, attribution)), "creating a source");
+		GedcomxDocument description = GedcomxDocument.of(SourceDescription.of(null, source, attribution));
+		Written created = this.http.write("creating a source",
+				() -> this.api.createSource(bearer(token), description));
 		if (created.id() == null) {
 			throw new FamilySearchException(FamilySearchException.Reason.UPSTREAM,
 					"FamilySearch created the source but gave no id, so it is not attached to the person.");
 		}
-		SourceReference reference = new SourceReference(API + SOURCES + "/" + created.id(), attribution);
+		SourceReference reference = new SourceReference(SOURCE_ADDRESS + created.id(), attribution);
 		try {
-			this.http.post(token, path, GedcomxDocument.of(Person.change(personId, reference)),
-					"source of " + personId);
+			person.change()
+				.apply("source of " + personId, GedcomxDocument.of(Person.change(personId, reference)));
 		}
 		catch (FamilySearchException ex) {
 			throw new FamilySearchException(ex.reason(),
@@ -270,30 +319,33 @@ public class FamilySearchEditor {
 				(source.url() != null) ? source.url() : current.url(),
 				(source.citation() != null) ? source.citation() : current.citation(),
 				(source.note() != null) ? source.note() : current.note());
-		this.http.post(token, sourcePath(descriptionId),
-				GedcomxDocument.of(SourceDescription.of(descriptionId, merged, attribution)),
-				"source " + descriptionId);
+		GedcomxDocument document = GedcomxDocument.of(SourceDescription.of(descriptionId, merged, attribution));
+		this.http.write("source " + descriptionId,
+				() -> this.api.changeSource(bearer(token), descriptionId, document));
 		return new Result("Source changed", descriptionId, current.toString());
 	}
 
 	public Result detachSource(String token, String personId, String referenceId, String reason) {
 		requireReason(reason);
-		this.http.delete(token,
-				person(personId) + "/source-references/" + FamilySearchHttp.requireInnerId(referenceId), reason,
-				"source of " + personId);
+		requireId(personId);
+		requireInnerId(referenceId);
+		this.http.write("source of " + personId,
+				() -> this.api.detachSource(bearer(token), encoded(reason), personId, referenceId));
 		return new Result("Source detached but not deleted", referenceId, null);
 	}
 
 	public Result deleteSource(String token, String descriptionId, String reason) {
 		requireReason(reason);
 		Source current = readSource(token, descriptionId);
-		this.http.delete(token, sourcePath(descriptionId), reason, "source " + descriptionId);
+		this.http.write("source " + descriptionId,
+				() -> this.api.deleteSource(bearer(token), encoded(reason), descriptionId));
 		return new Result("Source deleted", descriptionId, current.toString());
 	}
 
 	private Source readSource(String token, String descriptionId) {
+		requireId(descriptionId);
 		String subject = "source " + descriptionId;
-		JsonNode source = this.http.get(token, sourcePath(descriptionId), subject)
+		JsonNode source = this.http.read(subject, () -> this.api.source(bearer(token), descriptionId))
 			.path("sourceDescriptions")
 			.path(0);
 		if (source.isMissingNode()) {
@@ -305,18 +357,21 @@ public class FamilySearchEditor {
 	public Result saveNote(String token, String personId, String noteId, String subject, String text, String reason) {
 		Note note = new Note(noteId, subject, text, attribution(reason));
 		GedcomxDocument body = GedcomxDocument.of(Person.change(personId, note));
+		requireId(personId);
 		if (noteId == null) {
-			Written written = this.http.post(token, notesPath(personId), body, "note of " + personId);
+			Written written = this.http.write("note of " + personId,
+					() -> this.api.createNote(bearer(token), personId, body));
 			return new Result("Note added", written.id(), null);
 		}
-		String path = notePath(personId, noteId);
 		String before = readNote(token, personId, noteId).toString();
-		this.http.post(token, path, body, "note of " + personId);
+		this.http.write("note of " + personId, () -> this.api.changeNote(bearer(token), personId, noteId, body));
 		return new Result("Note changed", noteId, before);
 	}
 
 	private NoteView readNote(String token, String personId, String noteId) {
-		return Gedcomx.notes(this.http.get(token, notesPath(personId), "notes of " + personId))
+		requireId(personId);
+		requireInnerId(noteId);
+		return Gedcomx.notes(this.http.read("notes of " + personId, () -> this.api.notes(bearer(token), personId)))
 			.stream()
 			.filter((note) -> noteId.equals(note.id()))
 			.findFirst()
@@ -325,9 +380,9 @@ public class FamilySearchEditor {
 
 	public Result deleteNote(String token, String personId, String noteId, String reason) {
 		requireReason(reason);
-		String path = notePath(personId, noteId);
 		String before = readNote(token, personId, noteId).toString();
-		this.http.delete(token, path, reason, "note of " + personId);
+		this.http.write("note of " + personId,
+				() -> this.api.deleteNote(bearer(token), encoded(reason), personId, noteId));
 		return new Result("Note deleted", noteId, before);
 	}
 
@@ -355,7 +410,7 @@ public class FamilySearchEditor {
 	}
 
 	private static ResourceReference reference(String personId) {
-		return new ResourceReference(API + person(personId), personId);
+		return new ResourceReference(PERSON_ADDRESS + requireId(personId), personId);
 	}
 
 	private static Attribution attribution(String reason) {
@@ -370,32 +425,6 @@ public class FamilySearchEditor {
 			}
 		}
 		return null;
-	}
-
-	private static String person(String personId) {
-		return TREE + "/persons/" + FamilySearchHttp.requireId(personId);
-	}
-
-	private static String notesPath(String personId) {
-		return person(personId) + "/notes";
-	}
-
-	private static String notePath(String personId, String noteId) {
-		return notesPath(personId) + "/" + FamilySearchHttp.requireInnerId(noteId);
-	}
-
-	private static String sourcePath(String descriptionId) {
-		return SOURCES + "/" + FamilySearchHttp.requireId(descriptionId);
-	}
-
-	private static String relationship(String kind, String id) {
-		String path = switch (String.valueOf(kind)) {
-			case "couple" -> "/couple-relationships/";
-			case "parents" -> "/child-and-parents-relationships/";
-			default -> throw new IllegalArgumentException(
-					"Relationship kind must be couple (spouses) or parents (a child and parents).");
-		};
-		return TREE + path + FamilySearchHttp.requireId(id);
 	}
 
 	private static String factType(String type) {

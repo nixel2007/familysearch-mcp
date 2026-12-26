@@ -205,7 +205,7 @@ class PeopleTests {
 	}
 
 	private void answer(String path, ResponseCreator response) {
-		this.familySearch.expect(requestTo(PERSONS + path)).andRespond(response);
+		this.familySearch.expect(requestTo(PERSONS + path.replace(",", "%2C"))).andRespond(response);
 	}
 
 	private static String people(String... ids) {

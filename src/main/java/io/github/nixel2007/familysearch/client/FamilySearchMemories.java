@@ -10,6 +10,7 @@ import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
 import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchHttp.Written;
 
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -72,8 +73,14 @@ public class FamilySearchMemories {
 		if (StringUtils.hasText(memory.type())) {
 			parameters.put("type", memory.type());
 		}
-		Written written = this.http.upload(token, "/platform/tree/persons/" + memory.personId() + "/memories",
-				parameters, mediaType, content, "uploading a memory for " + memory.personId());
+		String disposition = ContentDisposition.attachment()
+			.filename("memory." + mediaType.getSubtype())
+			.build()
+			.toString();
+		Written written = this.http.write("uploading a memory for " + memory.personId(),
+				() -> this.http.api()
+					.uploadMemory(FamilySearchHttp.bearer(token), memory.personId(), mediaType.toString(), disposition,
+							parameters, content));
 		return new Result("Memory uploaded and attached", written.id(), null);
 	}
 
@@ -85,14 +92,16 @@ public class FamilySearchMemories {
 
 	public Result delete(String token, String memoryId, String reason) {
 		FamilySearchHttp.requireReason(reason);
-		String path = "/platform/memories/memories/" + FamilySearchHttp.requireInnerId(memoryId);
+		FamilySearchHttp.requireInnerId(memoryId);
+		String bearer = FamilySearchHttp.bearer(token);
 		String subject = "memory " + memoryId;
-		String before = Gedcomx.memories(this.http.get(token, path, subject))
+		String before = Gedcomx.memories(this.http.read(subject, () -> this.http.api().memory(bearer, memoryId)))
 			.stream()
 			.findFirst()
 			.map(MemoryView::toString)
 			.orElse(null);
-		this.http.delete(token, path, reason, subject);
+		this.http.write(subject,
+				() -> this.http.api().deleteMemory(bearer, FamilySearchHttp.encoded(reason), memoryId));
 		return new Result("Memory deleted", memoryId, before);
 	}
 

@@ -35,8 +35,6 @@ public class FamilySearchPeople {
 
 	public static final int MAX_PEOPLE = 100;
 
-	private static final String PERSONS = "/platform/tree/persons";
-
 	private static final int PARALLELISM = 4;
 
 	private static final int MAX_MERGES = 5;
@@ -75,7 +73,9 @@ public class FamilySearchPeople {
 	 */
 	private final class Reading {
 
-		private final String token;
+		private final FamilySearchApi api = FamilySearchPeople.this.http.api();
+
+		private final String bearer;
 
 		private final boolean includeRelatives;
 
@@ -84,7 +84,7 @@ public class FamilySearchPeople {
 		private final AtomicReference<FamilySearchException> stopped = new AtomicReference<>();
 
 		private Reading(String token, boolean includeRelatives) {
-			this.token = token;
+			this.bearer = FamilySearchHttp.bearer(token);
 			this.includeRelatives = includeRelatives;
 		}
 
@@ -121,8 +121,7 @@ public class FamilySearchPeople {
 				return people;
 			}
 			try {
-				String path = PERSONS + "?pids=" + String.join(",", ids);
-				get(path, "list of people").path("persons")
+				read("list of people", () -> this.api.persons(this.bearer, String.join(",", ids))).path("persons")
 					.valueStream()
 					.forEach((person) -> people.put(Gedcomx.text(person.path("id")), person));
 			}
@@ -151,22 +150,27 @@ public class FamilySearchPeople {
 				return new Card(id, requestedId, view.gender(), view.living(), view.names(), view.facts(), null, null,
 						null);
 			}
-			RelativesView family = Gedcomx.relatives(id, get(PERSONS + "/" + id + "/families", "family of " + id));
+			RelativesView family = readFamily(id);
 			return new Card(id, requestedId, view.gender(), view.living(), view.names(), view.facts(), parents(family),
 					spouses(family), children(family));
 		}
 
 		private JsonNode readAlone(String id) {
+			FamilySearchHttp.requireId(id);
 			String subject = "person " + id;
-			JsonNode person = get(PERSONS + "/" + FamilySearchHttp.requireId(id), subject).path("persons").path(0);
+			JsonNode person = read(subject, () -> this.api.person(this.bearer, id)).path("persons").path(0);
 			if (person.isMissingNode()) {
 				throw FamilySearchHttp.notFound(subject);
 			}
 			return person;
 		}
 
-		private JsonNode get(String path, String subject) {
-			return patiently(() -> FamilySearchPeople.this.http.get(this.token, path, subject));
+		private RelativesView readFamily(String id) {
+			return Gedcomx.relatives(id, read("family of " + id, () -> this.api.families(this.bearer, id)));
+		}
+
+		private JsonNode read(String subject, Supplier<JsonNode> request) {
+			return patiently(() -> FamilySearchPeople.this.http.read(subject, request));
 		}
 
 		private <T> T patiently(Supplier<T> request) {
