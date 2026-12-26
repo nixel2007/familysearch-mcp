@@ -38,3 +38,6 @@ out/
 
 ### Local store ###
 /data/
+
+### Railway configuration package ###
+node_modules/
