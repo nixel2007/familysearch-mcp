@@ -336,7 +336,7 @@ final class Gedcomx {
 
 	private static FactView fact(Fact fact) {
 		return new FactView(fact.id(), shortType(fact.type()), fact.value(), fact.originalDate(), fact.formalDate(),
-				fact.originalPlace());
+				fact.originalPlace(), fact.placeId(), fact.standardPlace());
 	}
 
 	private static RelativeView relative(Person person) {

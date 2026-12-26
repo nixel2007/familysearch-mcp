@@ -61,6 +61,17 @@ class EditTests {
 			    "date": {"original": "1900", "formal": "+1900"}, "place": {"original": "Тула"}}]}]}
 			""";
 
+	private static final String LINKED = """
+			{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+			  "place": {"original": "Тула", "description": "#77",
+			    "normalized": [{"lang": "en", "value": "Tula, Russia"}]}}]}],
+			 "places": [{"id": "77"}]}
+			""";
+
+	private static final String KNOWN_PLACE = """
+			{"places": [{"id": "77", "display": {"fullName": "Tula, Russia"}}]}
+			""";
+
 	private MockRestServiceServer familySearch;
 
 	private FamilySearchEditor editor;
@@ -310,6 +321,118 @@ class EditTests {
 		assertThat(Answer.of(result).<Map<String, Object>>read("$.before.fact")).containsEntry("type", "Birth")
 			.containsEntry("date", "1900")
 			.containsEntry("place", "Тула");
+	}
+
+	@Test
+	void changedFactStaysLinkedToItsPlace() {
+		read(PERSON, LINKED);
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "date": {"original": "1901"}, "place": {"original": "Тула", "description": "#77"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, "1901", null, null, null),
+				REASON);
+
+		assertThat(Answer.of(result).<Map<String, Object>>read("$.before.fact")).containsEntry("placeId", "77")
+			.containsEntry("placeStandard", "Tula, Russia");
+	}
+
+	@Test
+	void factWithAnotherPlaceIsNoLongerLinkedToTheOldOne() {
+		read(PERSON, LINKED);
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "place": {"original": "Рязань"}, "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, null, null, "Рязань", null), REASON);
+	}
+
+	@Test
+	void emptyPlaceIdRemovesTheLinkAndKeepsTheText() {
+		read(PERSON, LINKED);
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "place": {"original": "Тула"}, "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, null, null, null, "", null), REASON);
+	}
+
+	@Test
+	void linksPlaceOfExistingFactKeepingItsText() {
+		read(API + "/places/description/77", KNOWN_PLACE);
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
+				  "date": {"original": "1900", "formal": "+1900"},
+				  "place": {"original": "Тула", "description": "#77"},
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		this.editor.saveFact("token-1", "TEST-AAA", "f-1", new Fact(null, null, null, null, "77", null), REASON);
+	}
+
+	@Test
+	void sameFactWithPlaceLinkIsNotAddedButPointsToTheExistingOne() {
+		read(API + "/places/description/77", KNOWN_PLACE);
+		readCurrent();
+
+		Result result = this.editor.saveFact("token-1", "TEST-AAA", null,
+				new Fact("Birth", "1900", "+1900", "Тула", "77", null), REASON);
+
+		assertThat(result.id()).isEqualTo("f-1");
+		assertThat(result.done()).contains("Nothing added").contains("placeId");
+	}
+
+	@Test
+	void linksPlacesWhenCreatingPersonAndCouple() {
+		read(API + "/places/description/77", KNOWN_PLACE);
+		write(HttpMethod.POST, API + "/tree/persons", """
+				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
+				  "attribution": {"changeMessage": "Проверка сервера"},
+				  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
+				    {"fullText": "Тест", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"}]}]}],
+				  "facts": [{"type": "http://gedcomx.org/Birth",
+				    "place": {"original": "Тула", "description": "#77"}}]}]}
+				""", created("X-Entity-Id", "TEST-AAA"));
+		read(API + "/places/description/77", KNOWN_PLACE);
+		write(HttpMethod.POST, API + "/tree/relationships", """
+				{"relationships": [{"type": "http://gedcomx.org/Couple",
+				  "person1": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-AAA", "resourceId": "TEST-AAA"},
+				  "person2": {"resource": "https://api.familysearch.org/platform/tree/persons/TEST-BBB", "resourceId": "TEST-BBB"},
+				  "facts": [{"type": "http://gedcomx.org/Marriage",
+				    "place": {"original": "Тула", "description": "#77"}}],
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", created("X-Entity-Id", "CPL1-AAA"));
+		Fact inTula = new Fact(null, null, null, "Тула", "77", null);
+
+		this.editor.createPerson("token-1", new NewPerson("Тест", null, "Male", true, inTula, null), false, REASON);
+		this.editor.linkSpouses("token-1", "TEST-AAA", "TEST-BBB", inTula, REASON);
+	}
+
+	@Test
+	void refusesUnknownPlaceBecauseFamilySearchWouldDropItSilently() {
+		this.familySearch.expect(requestTo(API + "/places/description/99"))
+			.andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.saveFact("token-1", "TEST-AAA", null,
+					new Fact("Residence", null, null, "Тула", "99", null), REASON))
+			.withMessageContaining("place 99")
+			.satisfies((ex) -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+	}
+
+	@Test
+	void refusesPlaceIdWithoutPlaceText() {
+		read(API + "/places/description/77", KNOWN_PLACE);
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.saveFact("token-1", "TEST-AAA", null,
+					new Fact("Residence", "1900", null, null, "77", null), REASON))
+			.withMessageContaining("placeId");
 	}
 
 	@Test

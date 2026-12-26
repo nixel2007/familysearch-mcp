@@ -4,6 +4,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -126,6 +127,8 @@ public class FamilySearchEditor {
 	public CreationView createPerson(String token, NewPerson person, boolean differentPerson, String reason) {
 		Attribution attribution = attribution(reason);
 		requireName(person.given(), person.surname());
+		requireKnownPlace(token, person.birth());
+		requireKnownPlace(token, person.death());
 		List<GedcomxDocument.Fact> facts = new ArrayList<>();
 		if (person.birth() != null) {
 			facts.add(GedcomxDocument.Fact.of(null, GEDCOMX + "Birth", person.birth(), null));
@@ -169,11 +172,13 @@ public class FamilySearchEditor {
 	}
 
 	public Result saveFact(String token, String personId, String factId, Fact fact, String reason) {
+		requireKnownPlace(token, fact);
 		return saveFact(person(token, personId), factId, fact, reason,
 				(body) -> GedcomxDocument.of(Person.change(personId, body)));
 	}
 
 	public Result saveCoupleFact(String token, String relationshipId, String factId, Fact fact, String reason) {
+		requireKnownPlace(token, fact);
 		return saveFact(couple(token, relationshipId), factId, fact, reason,
 				(body) -> GedcomxDocument.of(Couple.change(relationshipId, body)));
 	}
@@ -200,9 +205,16 @@ public class FamilySearchEditor {
 			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
 		}
 		if (factId == null) {
-			List<String> same = ids(owner.facts().apply(subject), (found) -> Gedcomx.alreadySays(found, body));
-			if (!same.isEmpty()) {
-				return new Result("Nothing added, the same fact is there already", same.getFirst(), null);
+			Optional<GedcomxDocument.Fact> same = owner.facts()
+				.apply(subject)
+				.stream()
+				.filter((found) -> Gedcomx.alreadySays(found, body))
+				.findFirst();
+			if (same.isPresent()) {
+				boolean linked = body.placeId() == null || body.placeId().equals(same.get().placeId());
+				return new Result("Nothing added, the same fact is there already"
+						+ (linked ? "" : ". To link its place, call again with its factId and placeId"),
+						same.get().id(), null);
 			}
 		}
 		Written written = owner.change().apply(subject, document.apply(body));
@@ -308,6 +320,7 @@ public class FamilySearchEditor {
 
 	public Result linkSpouses(String token, String person1Id, String person2Id, Fact marriage, String reason) {
 		Attribution attribution = attribution(reason);
+		requireKnownPlace(token, marriage);
 		List<GedcomxDocument.Fact> facts = (marriage != null)
 				? List.of(GedcomxDocument.Fact.of(null, GEDCOMX + "Marriage", marriage, null)) : List.of();
 		Couple body = Couple.create(reference(person1Id), reference(person2Id), facts, attribution);
@@ -432,8 +445,24 @@ public class FamilySearchEditor {
 			// The date is unchanged, so its formal form still holds
 			formal = old.formalDate();
 		}
-		return new Fact(null, date, formal, (change.place() != null) ? change.place() : old.originalPlace(),
-				(change.value() != null) ? change.value() : old.value());
+		String place = (change.place() != null) ? change.place() : old.originalPlace();
+		String placeId = change.placeId();
+		if (placeId == null && Objects.equals(place, old.originalPlace())) {
+			// FamilySearch drops the link when a changed fact comes without it
+			placeId = old.placeId();
+		}
+		return new Fact(null, date, formal, place, placeId, (change.value() != null) ? change.value() : old.value());
+	}
+
+	/**
+	 * FamilySearch accepts a fact with an unknown place and silently leaves it without a
+	 * link.
+	 */
+	private void requireKnownPlace(String token, Fact fact) {
+		if (fact != null && StringUtils.hasText(fact.placeId())) {
+			String placeId = requireInnerId(fact.placeId());
+			this.http.read("place " + placeId, () -> this.api.place(bearer(token), placeId));
+		}
 	}
 
 	private static List<GedcomxDocument.Fact> parentFacts(String parentId, String type) {

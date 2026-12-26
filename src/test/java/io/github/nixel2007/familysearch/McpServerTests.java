@@ -7,7 +7,10 @@ import java.util.regex.Pattern;
 
 import io.github.nixel2007.familysearch.agent.TestAgent;
 import io.github.nixel2007.familysearch.client.EditView;
+import io.github.nixel2007.familysearch.client.EditView.Fact;
+import io.github.nixel2007.familysearch.client.EditView.NewPerson;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
+import io.github.nixel2007.familysearch.client.FamilySearchEditor;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories;
 import io.github.nixel2007.familysearch.client.FamilySearchMemories.Memory;
@@ -68,6 +71,9 @@ class McpServerTests {
 
 	@MockitoBean
 	private FamilySearchMemories memories;
+
+	@MockitoBean
+	private FamilySearchEditor editor;
 
 	@MockitoBean
 	private ClientIdMetadataDocumentResolver documents;
@@ -153,6 +159,39 @@ class McpServerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.isError").value(true))
 			.andExpect(jsonPath("$.result.content[0].text").value("Deleted from the tree"));
+	}
+
+	@Test
+	void everyToolThatWritesPlacesTakesTheirIds() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+		String accessToken = accessToken();
+		Fact inTula = new Fact(null, null, null, "Тула", "77", null);
+		Fact inRyazan = new Fact(null, null, null, "Рязань", "88", null);
+
+		call(accessToken, "save_fact", """
+				{"personId": "KWCB-XXX", "place": "Тула", "placeId": "77", "reason": "r"}""");
+		call(accessToken, "save_couple_fact", """
+				{"relationshipId": "CPL1-AAA", "place": "Тула", "placeId": "77", "reason": "r"}""");
+		call(accessToken, "link_spouses", """
+				{"person1Id": "KWCB-XXX", "person2Id": "KWCB-YYY", "marriagePlace": "Тула",
+				 "marriagePlaceId": "77", "reason": "r"}""");
+		call(accessToken, "create_person", """
+				{"given": "Иван", "sex": "Male", "living": false, "birthPlace": "Тула", "birthPlaceId": "77",
+				 "deathPlace": "Рязань", "deathPlaceId": "88", "reason": "r"}""");
+
+		then(this.editor).should().saveFact(TOKEN, "KWCB-XXX", null, inTula, "r");
+		then(this.editor).should().saveCoupleFact(TOKEN, "CPL1-AAA", null, inTula, "r");
+		then(this.editor).should().linkSpouses(TOKEN, "KWCB-XXX", "KWCB-YYY", inTula, "r");
+		then(this.editor).should()
+			.createPerson(TOKEN, new NewPerson("Иван", null, "Male", false, inTula, inRyazan), false, "r");
+	}
+
+	private void call(String accessToken, String tool, String arguments) throws Exception {
+		this.mvc
+			.perform(rpc("tools/call", "{\"name\": \"%s\", \"arguments\": %s}".formatted(tool, arguments))
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+			.andExpect(status().isOk());
 	}
 
 	@Test

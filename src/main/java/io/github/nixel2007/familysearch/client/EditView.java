@@ -11,8 +11,15 @@ public final class EditView {
 
 	/**
 	 * {@code dateFormal} is a date in GEDCOM X format, such as {@code +1910-02-06}.
+	 * {@code place} is text from the source, {@code placeId} links it to the FamilySearch
+	 * place directory.
 	 */
-	public record Fact(String type, String date, String dateFormal, String place, String value) {
+	public record Fact(String type, String date, String dateFormal, String place, String placeId, String value) {
+
+		public Fact(String type, String date, String dateFormal, String place, String value) {
+			this(type, date, dateFormal, place, null, value);
+		}
+
 	}
 
 	public record Name(String type, String given, String surname, Boolean preferred) {
