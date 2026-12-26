@@ -6,7 +6,8 @@ export default defineRailway(() => {
   const data = volume("familysearch-mcp-data", { region: "europe-west4-drams3a", sizeMB: 500 });
 
   const server = service("familysearch-mcp", {
-    source: github("nixel2007/familysearch-mcp"),
+    // Every push to main is deployed once its checks pass
+    source: github("nixel2007/familysearch-mcp", { branch: "main", checkSuites: true }),
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     healthcheck: "/actuator/health",
     healthcheckTimeout: 120,
