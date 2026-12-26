@@ -28,10 +28,11 @@ class RefusalTests {
 	private int port;
 
 	@ParameterizedTest
-	@CsvSource({ "/oauth2/authorize?response_type=code&client_id=claude, 400",
-			"/oauth2/authorize?response_type=code&client_id=https://localhost:1/agent, 400", "/session, 302",
-			"/error, 302" })
-	void refusalIsNotASignIn(String path, int status) throws Exception {
+	@CsvSource({
+			"/oauth2/authorize?response_type=code&client_id=claude, 400, add it again with only the address of this server",
+			"/oauth2/authorize?response_type=code&client_id=https://localhost:1/agent, 400, This agent cannot be connected",
+			"/api/memories/unknown, 405, Something went wrong", "/session, 302, ''", "/error, 302, ''" })
+	void refusalIsExplainedAndIsNotASignIn(String path, int status, String text) throws Exception {
 		try (HttpClient browser = HttpClient.newHttpClient()) {
 			HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + this.port + path))
 				.header("Accept", "text/html")
@@ -40,7 +41,7 @@ class RefusalTests {
 			HttpResponse<String> answer = browser.send(request, HttpResponse.BodyHandlers.ofString());
 
 			assertThat(answer.statusCode()).isEqualTo(status);
-			assertThat(answer.body()).doesNotContain("Exception");
+			assertThat(answer.body()).contains(text).doesNotContain("Exception", "Whitelabel");
 		}
 	}
 
