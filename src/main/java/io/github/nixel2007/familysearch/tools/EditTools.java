@@ -1,5 +1,7 @@
 package io.github.nixel2007.familysearch.tools;
 
+import java.util.List;
+
 import io.github.nixel2007.familysearch.client.CreationView;
 import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.EditView.Result;
@@ -29,6 +31,9 @@ class EditTools {
 
 	private static final String PLACE_ID = "Id of the same place from search_places. Without it FamilySearch does not "
 			+ "know which place the text means";
+
+	private static final String TAGS = "Any of Name, Gender, Birth, Christening, Death, Burial, Cremation, Stillbirth, "
+			+ "BarMitzvah. Others are not accepted";
 
 	private final FamilySearchEditor editor;
 
@@ -182,7 +187,8 @@ class EditTools {
 	}
 
 	@McpTool(name = "add_source", title = "Add source",
-			description = "Creates a source and attaches it to a person." + SHARED,
+			description = "Creates a source and attaches it to a person. Adds nothing if the person already has a "
+					+ "source with this title and url." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
 	Result addSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Source title", required = true) String title,
@@ -190,9 +196,22 @@ class EditTools {
 			@McpToolParam(description = "Archive reference or bibliographic citation",
 					required = false) String citation,
 			@McpToolParam(description = "What the source says", required = false) String note,
+			@McpToolParam(description = "What about the person the source supports. " + TAGS,
+					required = false) List<String> tags,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.addSource(this.session.token(), personId, new EditView.Source(title, url, citation, note),
-				reason);
+				tags, reason);
+	}
+
+	@McpTool(name = "tag_source", title = "Tag source",
+			description = "Sets what about a person an attached source supports. Replaces all its tags, so give the "
+					+ "old ones too if they still hold; an empty list removes them." + SHARED)
+	Result tagSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
+			@McpToolParam(description = "referenceId from get_sources", required = true) String referenceId,
+			@McpToolParam(description = TAGS, required = true) List<String> tags,
+			@McpToolParam(description = "Why the source belongs to this person. Replaces the reason given when it was "
+					+ "attached", required = true) String reason) {
+		return this.editor.tagSource(this.session.token(), personId, referenceId, tags, reason);
 	}
 
 	@McpTool(name = "save_source", title = "Change source",

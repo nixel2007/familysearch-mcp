@@ -1,5 +1,6 @@
 package io.github.nixel2007.familysearch.client;
 
+import java.util.List;
 import java.util.Map;
 
 import io.github.nixel2007.familysearch.client.EditView.Fact;
@@ -544,9 +545,88 @@ class EditTests {
 			.isThrownBy(() -> this.editor.deleteRelationship("token-1", "friends", "CPL1-AAA", REASON));
 	}
 
+	private void readSources() {
+		read(PERSON + "/sources", """
+				{"persons": [{"id": "TEST-AAA", "sources": [
+				  {"id": "ref-1", "description": "#SRC1-AAA", "descriptionId": "SRC1-AAA",
+				   "tags": [{"resource": "http://gedcomx.org/Name"}]}]}],
+				 "sourceDescriptions": [{"id": "SRC1-AAA", "about": "https://example.org/1",
+				   "titles": [{"value": "Метрическая книга"}]}]}
+				""");
+	}
+
+	@Test
+	void replacesTagsOfAttachedSourceAndRemembersTheOld() {
+		readSources();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "sources": [{"id": "ref-1",
+				  "description": "https://api.familysearch.org/platform/sources/descriptions/SRC1-AAA",
+				  "tags": [{"resource": "http://gedcomx.org/Birth"}, {"resource": "http://gedcomx.org/Christening"}],
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.tagSource("token-1", "TEST-AAA", "ref-1", List.of("Birth", "Christening"), REASON);
+
+		assertThat(result.id()).isEqualTo("ref-1");
+		assertThat(Answer.of(result).<List<String>>read("$.before.tags")).containsExactly("Name");
+	}
+
+	@Test
+	void refusesToTagSourceThatIsNotAttached() {
+		readSources();
+
+		assertThatExceptionOfType(FamilySearchException.class)
+			.isThrownBy(() -> this.editor.tagSource("token-1", "TEST-AAA", "ref-9", List.of("Birth"), REASON))
+			.satisfies((ex) -> assertThat(ex.reason()).isEqualTo(Reason.NOT_FOUND));
+	}
+
+	@Test
+	void namesPossibleTagsInsteadOfSendingUnknownOne() {
+		Source source = new Source("Метрическая книга", null, null, null);
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.tagSource("token-1", "TEST-AAA", "ref-1", List.of("Marriage"), REASON))
+			.withMessageContaining("Marriage")
+			.withMessageContaining("Christening");
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> this.editor.addSource("token-1", "TEST-AAA", source, List.of("Marriage"), REASON));
+	}
+
+	@Test
+	void repeatedSourceIsNotAddedTwice() {
+		readSources();
+
+		Result result = this.editor.addSource("token-1", "TEST-AAA",
+				new Source("Метрическая книга", "https://example.org/1", null, null), null, REASON);
+
+		assertThat(result.id()).isEqualTo("SRC1-AAA");
+		assertThat(result.done()).contains("Nothing added");
+	}
+
+	@Test
+	void warnsThatAnotherSourceHasTheSameLink() {
+		readSources();
+		write(HttpMethod.POST, API + "/sources/descriptions", """
+				{"sourceDescriptions": [{"titles": [{"value": "Другая запись"}], "about": "https://example.org/1",
+				  "attribution": {"changeMessage": "Проверка сервера"}}]}
+				""", created(HttpHeaders.LOCATION, API + "/sources/descriptions/SRC2-AAA"));
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "sources": [
+				  {"description": "https://api.familysearch.org/platform/sources/descriptions/SRC2-AAA",
+				   "attribution": {"changeMessage": "Проверка сервера"}}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.addSource("token-1", "TEST-AAA",
+				new Source("Другая запись", "https://example.org/1", null, null), null, REASON);
+
+		assertThat(result.id()).isEqualTo("SRC2-AAA");
+		assertThat(result.done()).contains("SRC1-AAA").contains("same link");
+	}
+
 	@Test
 	void createsSourceThenAttachesIt() {
 		String description = API + "/sources/descriptions/SRC1-AAA";
+		this.familySearch.expect(requestTo(PERSON + "/sources")).andRespond(withNoContent());
 		write(HttpMethod.POST, API + "/sources/descriptions", """
 				{"sourceDescriptions": [{"titles": [{"value": "Метрическая книга"}], "about": "https://example.org/1",
 				  "citations": [{"value": "ГАТО ф. 3"}], "notes": [{"text": "запись 12"}],
@@ -555,13 +635,16 @@ class EditTests {
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "sources": [
 				  {"description": "https://api.familysearch.org/platform/sources/descriptions/SRC1-AAA",
+				   "tags": [{"resource": "http://gedcomx.org/Name"}, {"resource": "http://gedcomx.org/Birth"}],
 				   "attribution": {"changeMessage": "Проверка сервера"}}]}]}
 				""", withNoContent());
 
 		Result result = this.editor.addSource("token-1", "TEST-AAA",
-				new Source("Метрическая книга", "https://example.org/1", "ГАТО ф. 3", "запись 12"), REASON);
+				new Source("Метрическая книга", "https://example.org/1", "ГАТО ф. 3", "запись 12"),
+				List.of("Name", "Birth"), REASON);
 
 		assertThat(result.id()).isEqualTo("SRC1-AAA");
+		assertThat(result.done()).isEqualTo("Source created and attached");
 	}
 
 	@Test

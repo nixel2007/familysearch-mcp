@@ -16,7 +16,7 @@ This is an unofficial project and is not affiliated with FamilySearch.
 | Read | `get_person`, `get_people`, `get_relatives`, `get_sources`, `get_notes`, `get_memories`, `get_record` |
 | People | `create_person`, `delete_person`, `set_sex`, `save_name`, `save_fact`, `delete_fact_or_name` |
 | Relationships | `link_parents`, `link_spouses`, `save_couple_fact`, `delete_relationship` |
-| Sources and notes | `add_source`, `save_source`, `detach_source`, `delete_source`, `save_note`, `delete_note` |
+| Sources and notes | `add_source`, `save_source`, `tag_source`, `detach_source`, `delete_source`, `save_note`, `delete_note` |
 | Memories | `create_upload_link`, `add_story`, `delete_memory` |
 | Matches | `find_duplicates`, `find_record_hints` |
 | Duplicates | `compare_people`, `merge_people`, `undo_merge`, `get_not_a_match`, `mark_not_a_match`, `unmark_not_a_match` |

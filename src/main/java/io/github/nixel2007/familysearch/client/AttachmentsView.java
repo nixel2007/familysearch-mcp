@@ -15,10 +15,10 @@ public final class AttachmentsView {
 
 	/**
 	 * {@code referenceId} is the link to the person, {@code descriptionId} the source
-	 * itself.
+	 * itself. {@code tags} say what about the person it supports.
 	 */
 	public record SourceView(String referenceId, String descriptionId, String title, String url, String citation,
-			String note) {
+			String note, List<String> tags) {
 	}
 
 	public record Notes(String personId, List<NoteView> notes) {
