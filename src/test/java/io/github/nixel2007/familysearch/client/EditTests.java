@@ -104,7 +104,9 @@ class EditTests {
 					 "persons": [{"id": "example", "gender": {"type": "http://gedcomx.org/Male"},
 					  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
 					    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
-					     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
+					     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]},
+					    {"fullText": "Test Proverkin", "parts": [{"type": "http://gedcomx.org/Given", "value": "Test"},
+					     {"type": "http://gedcomx.org/Surname", "value": "Proverkin"}]}]}],
 					  "facts": [{"type": "http://gedcomx.org/Birth", "date": {"original": "1900", "formal": "+1900"},
 					    "place": {"original": "Тула"}}]}]}
 					""", JsonCompareMode.STRICT))
