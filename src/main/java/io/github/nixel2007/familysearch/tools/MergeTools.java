@@ -41,7 +41,7 @@ class MergeTools {
 	@McpTool(name = "merge_people", title = "Merge duplicates",
 			description = "Merges a duplicate into another person. Everything only the duplicate has is copied and in "
 					+ "conflicts the survivor's version stays, unless told otherwise. Run compare_people first and "
-					+ "make sure by the sources that this is one person: undoing a merge is hard. The tree is shared "
+					+ "make sure by the sources that this is one person: undoing a merge takes restore_person and removing the copies. The tree is shared "
 					+ "worldwide, so others will see this edit.")
 	Result mergePeople(@McpToolParam(description = SURVIVOR, required = true) String survivorId,
 			@McpToolParam(description = DUPLICATE, required = true) String duplicateId,

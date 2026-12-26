@@ -35,17 +35,19 @@ class HistoryTools {
 	}
 
 	@McpTool(name = "restore_change", title = "Restore change",
-			description = "Returns what a change from get_changes was about to the state recorded in that change. Only "
-					+ "changes marked restorable can be restored." + SHARED)
+			description = "Brings back a name or fact as it is in the after field of a change. To undo a bad edit or a "
+					+ "deletion, pass the earlier change that holds the right value, not the bad edit itself. Only "
+					+ "changes marked restorable can be restored; a merge cannot, use restore_person for it." + SHARED)
 	Result restoreChange(@McpToolParam(description = "Change id from get_changes", required = true) String changeId,
-			@McpToolParam(description = REASON, required = true) String reason) {
+			@McpToolParam(description = "Why it is restored. FamilySearch shows the reason of the restored change "
+					+ "instead", required = true) String reason) {
 		return this.history.restoreChange(this.session.token(), changeId, reason);
 	}
 
 	@McpTool(name = "restore_person", title = "Restore person",
 			description = "Brings back a person who was deleted or merged into another one, under the same id. After a "
-					+ "merge, whatever was copied to the survivor stays there and has to be removed separately."
-					+ SHARED)
+					+ "merge their facts and relationships come back too, but the copies stay with the survivor: find "
+					+ "them with get_changes and get_relatives of the survivor and delete them." + SHARED)
 	Result restorePerson(
 			@McpToolParam(description = "Id of the deleted or merged person", required = true) String personId,
 			@McpToolParam(description = REASON, required = true) String reason) {
