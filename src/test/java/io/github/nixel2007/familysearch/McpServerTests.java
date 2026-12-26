@@ -23,6 +23,7 @@ import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -98,7 +99,9 @@ class McpServerTests {
 
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.result.tools[*].name", hasItem("get_person")));
+			.andExpect(jsonPath("$.result.tools[*].name",
+					containsInAnyOrder("get_person", "get_relatives", "get_sources", "get_notes", "get_memories",
+							"search_tree", "search_places", "search_records", "get_record")));
 		this.mvc
 			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))

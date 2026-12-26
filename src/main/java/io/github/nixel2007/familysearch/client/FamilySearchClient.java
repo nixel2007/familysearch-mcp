@@ -56,6 +56,38 @@ public class FamilySearchClient {
 		return toView(personId, person);
 	}
 
+	public RelativesView relatives(String token, String personId) {
+		return null;
+	}
+
+	public AttachmentsView.Sources sources(String token, String personId) {
+		return null;
+	}
+
+	public AttachmentsView.Notes notes(String token, String personId) {
+		return null;
+	}
+
+	public AttachmentsView.Memories memories(String token, String personId) {
+		return null;
+	}
+
+	public SearchView.People searchTree(String token, SearchView.Query query) {
+		return null;
+	}
+
+	public SearchView.Places searchPlaces(String token, String name, Integer limit) {
+		return null;
+	}
+
+	public SearchView.Records searchRecords(String token, SearchView.Query query) {
+		return null;
+	}
+
+	public SearchView.RecordView record(String token, String recordId) {
+		return null;
+	}
+
 	private JsonNode get(String token, String path, String subject) {
 		try {
 			return this.restClient.get()
