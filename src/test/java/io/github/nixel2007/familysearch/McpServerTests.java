@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -48,6 +49,8 @@ class McpServerTests {
 	private static final String TOKEN = "p0-AbCdEfGhIjKlMnOp";
 
 	private static final String CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+
+	private static final Pattern CYRILLIC = Pattern.compile(".*\\p{IsCyrillic}.*", Pattern.DOTALL);
 
 	private static final String VERIFIER = "verifier-verifier-verifier-verifier-verifier-1";
 
@@ -104,8 +107,9 @@ class McpServerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.serverInfo.name").value("familysearch-mcp"))
 			.andExpect(jsonPath("$.result.serverInfo.title").value("FamilySearch"))
-			.andExpect(jsonPath("$.result.serverInfo.description", containsString("дерев")))
-			.andExpect(jsonPath("$.result.instructions", containsString("search_tree")));
+			.andExpect(jsonPath("$.result.serverInfo.description", containsString("tree")))
+			.andExpect(jsonPath("$.result.instructions", containsString("search_tree")))
+			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.tools[*].name",
@@ -113,7 +117,8 @@ class McpServerTests {
 							"search_tree", "search_places", "search_records", "get_record", "create_person",
 							"delete_person", "save_fact", "save_name", "set_sex", "delete_fact_or_name",
 							"link_parents", "link_spouses", "save_couple_fact", "delete_relationship", "add_source",
-							"save_source", "detach_source", "save_note", "delete_note")));
+							"save_source", "detach_source", "save_note", "delete_note")))
+			.andExpect(content().string(not(matchesPattern(CYRILLIC))));
 		this.mvc
 			.perform(rpc("tools/call", "{\"name\": \"get_person\", \"arguments\": {\"personId\": \"KWCB-XXX\"}}")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
@@ -129,6 +134,7 @@ class McpServerTests {
 		this.mvc.perform(get("/session").with(user("owner")))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("==UserScript==")))
+			.andExpect(content().string(not(matchesPattern(CYRILLIC))))
 			.andExpect(content().string(not(containsString("test-client-secret"))))
 			.andExpect(content().string(not(containsString("test-owner-password"))))
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")));
@@ -162,7 +168,7 @@ class McpServerTests {
 			.getContentAsString(StandardCharsets.UTF_8);
 		Matcher key = Pattern.compile("X-Upload-Key[^A-Za-z0-9]+([A-Za-z0-9_-]{40,})")
 			.matcher(HtmlUtils.htmlUnescape(page));
-		assertThat(key.find()).as("ключ загрузки в userscript").isTrue();
+		assertThat(key.find()).as("upload key in the userscript").isTrue();
 		this.mvc
 			.perform(post("/api/session").header("X-Upload-Key", key.group(1))
 				.contentType(MediaType.APPLICATION_JSON)

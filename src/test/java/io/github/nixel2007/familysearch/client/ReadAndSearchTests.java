@@ -207,7 +207,7 @@ class ReadAndSearchTests {
 		assertThatExceptionOfType(FamilySearchException.class)
 			.isThrownBy(() -> this.client.searchRecords("token-1",
 					new Query(null, "Грызлов", null, null, null, null, null, null, null, null, null, null)))
-			.withMessageContaining("поиск записей")
+			.withMessageContaining("record search")
 			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(Reason.FORBIDDEN));
 	}
 
