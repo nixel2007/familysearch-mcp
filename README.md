@@ -101,6 +101,8 @@ railway config apply
 - **A new project:** change the repository in the file if you deploy a fork. After the first `apply`, generate a public domain for the service and set `APP_ALLOWED_EMAILS`, `APP_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the dashboard. The server starts only after that.
 - **An existing project:** read the plan before you apply it. It must not delete or replace the volume, because the database is there.
 
+Pushes to `main` are deployed automatically if the [Railway GitHub App](https://github.com/apps/railway-app/installations/new) has access to the repository.
+
 Run a single replica: the database is a file, and only one process can open it.
 
 ## Connecting
