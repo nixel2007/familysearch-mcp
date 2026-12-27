@@ -24,7 +24,7 @@ class MatchTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "find_duplicates", title = "Find possible duplicates",
+	@McpTool(generateOutputSchema = true, name ="find_duplicates", title = "Find possible duplicates",
 			description = "People in the shared tree whom FamilySearch takes for the same person, with its confidence "
 					+ "from 1 to 5. This is a guess: check it with compare_people and the sources before merging. An "
 					+ "empty list does not prove there are no duplicates, so try search_tree too.",
@@ -36,7 +36,7 @@ class MatchTools {
 		return this.client.duplicates(this.session.token(), personId, Boolean.TRUE.equals(includeResolved), limit);
 	}
 
-	@McpTool(name = "find_record_hints", title = "Find record hints",
+	@McpTool(generateOutputSchema = true, name ="find_record_hints", title = "Find record hints",
 			description = "Historical records that FamilySearch takes for records of this person, with its confidence "
 					+ "from 1 to 5. This is a guess: read the record with get_record and check the scan. Few records "
 					+ "are indexed, so an empty list does not mean there are none; try search_records too.",

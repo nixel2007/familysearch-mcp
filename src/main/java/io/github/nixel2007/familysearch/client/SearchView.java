@@ -2,6 +2,10 @@ package io.github.nixel2007.familysearch.client;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+import org.jspecify.annotations.Nullable;
+
 /**
  * Search queries and what they find.
  */
@@ -22,31 +26,40 @@ public final class SearchView {
 	public record People(long total, List<PersonHit> people) {
 	}
 
-	public record PersonHit(String id, String name, String gender, String birthDate, String birthPlace,
-			String deathDate, String deathPlace, String url) {
+	@JsonInclude(Include.NON_NULL)
+	public record PersonHit(@Nullable String id, @Nullable String name, @Nullable String gender,
+			@Nullable String birthDate, @Nullable String birthPlace, @Nullable String deathDate,
+			@Nullable String deathPlace, String url) {
 	}
 
 	public record Places(List<PlaceHit> places) {
 	}
 
-	public record PlaceHit(String id, String name, String type, Double latitude, Double longitude) {
+	@JsonInclude(Include.NON_NULL)
+	public record PlaceHit(@Nullable String id, @Nullable String name, @Nullable String type,
+			@Nullable Double latitude, @Nullable Double longitude) {
 	}
 
 	public record Records(long total, List<RecordHit> records) {
 	}
 
-	public record RecordHit(String id, String name, String title, String collection, String date, String place,
-			List<String> otherPeople, String url) {
+	@JsonInclude(Include.NON_NULL)
+	public record RecordHit(@Nullable String id, @Nullable String name, @Nullable String title,
+			@Nullable String collection, @Nullable String date, @Nullable String place, List<String> otherPeople,
+			String url) {
 	}
 
 	/**
 	 * A whole indexed record with everyone named in it.
 	 */
-	public record RecordView(String id, String title, String collection, String citation, String date, String place,
-			List<RecordPerson> people, String imageUrl, String url) {
+	@JsonInclude(Include.NON_NULL)
+	public record RecordView(String id, @Nullable String title, @Nullable String collection,
+			@Nullable String citation, @Nullable String date, @Nullable String place, List<RecordPerson> people,
+			@Nullable String imageUrl, String url) {
 	}
 
-	public record RecordPerson(String name, String gender, List<PersonView.FactView> facts) {
+	@JsonInclude(Include.NON_NULL)
+	public record RecordPerson(@Nullable String name, @Nullable String gender, List<PersonView.FactView> facts) {
 	}
 
 }

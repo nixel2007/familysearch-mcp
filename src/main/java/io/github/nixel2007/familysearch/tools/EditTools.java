@@ -47,7 +47,7 @@ class EditTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "create_person", title = "Create person",
+	@McpTool(generateOutputSchema = true, name ="create_person", title = "Create person",
 			description = "Creates a person in the tree. If FamilySearch already knows someone like this, nobody "
 					+ "is created and possibleDuplicates lists them: check each, then use the existing person or call "
 					+ "again with differentPerson. Look them up with search_tree first too. "
@@ -76,7 +76,7 @@ class EditTools {
 				Boolean.TRUE.equals(differentPerson), reason);
 	}
 
-	@McpTool(name = "delete_person", title = "Delete person",
+	@McpTool(generateOutputSchema = true, name ="delete_person", title = "Delete person",
 			description = "Deletes a person from the tree. Only for profiles created by mistake: FamilySearch asks to "
 					+ "merge duplicates rather than delete them." + SHARED)
 	Result deletePerson(@McpToolParam(description = PERSON_ID, required = true) String personId,
@@ -84,7 +84,7 @@ class EditTools {
 		return this.editor.deletePerson(this.session.token(), personId, reason);
 	}
 
-	@McpTool(name = "save_fact", title = "Add or change fact",
+	@McpTool(generateOutputSchema = true, name ="save_fact", title = "Add or change fact",
 			description = "Adds a fact to a person, or changes an existing one when factId is given. The biography is "
 					+ "the LifeSketch type, with its text in value." + KEEP + SHARED)
 	Result saveFact(@McpToolParam(description = PERSON_ID, required = true) String personId,
@@ -104,7 +104,7 @@ class EditTools {
 				new EditView.Fact(type, date, dateFormal, place, placeId, value), reason);
 	}
 
-	@McpTool(name = "save_name", title = "Add or change name",
+	@McpTool(generateOutputSchema = true, name ="save_name", title = "Add or change name",
 			description = "Adds a name to a person, or changes an existing one when nameId is given." + KEEP + SHARED)
 	Result saveName(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Name id from get_person, to change that name", required = false) String nameId,
@@ -118,14 +118,14 @@ class EditTools {
 				new EditView.Name(type, language, given, surname, preferred), reason);
 	}
 
-	@McpTool(name = "set_sex", title = "Set sex", description = "Changes a person's sex." + SHARED)
+	@McpTool(generateOutputSchema = true, name ="set_sex", title = "Set sex", description = "Changes a person's sex." + SHARED)
 	Result setSex(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.setSex(this.session.token(), personId, sex, reason);
 	}
 
-	@McpTool(name = "delete_fact_or_name", title = "Delete fact or name",
+	@McpTool(generateOutputSchema = true, name ="delete_fact_or_name", title = "Delete fact or name",
 			description = "Deletes a fact or a name of a person and returns what was deleted." + SHARED)
 	Result deleteFactOrName(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Fact or name id from get_person", required = true) String id,
@@ -133,7 +133,7 @@ class EditTools {
 		return this.editor.deleteConclusion(this.session.token(), personId, id, reason);
 	}
 
-	@McpTool(name = "link_parents", title = "Link parents",
+	@McpTool(generateOutputSchema = true, name ="link_parents", title = "Link parents",
 			description = "Links a child to one or two parents. Check get_relatives first: if the child is already "
 					+ "linked to one of them, this creates a second relationship." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
@@ -149,7 +149,7 @@ class EditTools {
 				reason);
 	}
 
-	@McpTool(name = "link_spouses", title = "Link spouses",
+	@McpTool(generateOutputSchema = true, name ="link_spouses", title = "Link spouses",
 			description = "Links two people as a couple, optionally with the marriage date and place." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
 	Result linkSpouses(@McpToolParam(description = "First spouse id", required = true) String person1Id,
@@ -163,7 +163,7 @@ class EditTools {
 				event(marriageDate, marriageDateFormal, marriagePlace, marriagePlaceId), reason);
 	}
 
-	@McpTool(name = "save_couple_fact", title = "Add or change couple fact",
+	@McpTool(generateOutputSchema = true, name ="save_couple_fact", title = "Add or change couple fact",
 			description = "Adds or changes a marriage, divorce or another fact of a couple." + KEEP + SHARED)
 	Result saveCoupleFact(
 			@McpToolParam(description = "Couple relationship id from get_relatives",
@@ -181,7 +181,7 @@ class EditTools {
 				new EditView.Fact(type, date, dateFormal, place, placeId, null), reason);
 	}
 
-	@McpTool(name = "delete_relationship", title = "Delete relationship",
+	@McpTool(generateOutputSchema = true, name ="delete_relationship", title = "Delete relationship",
 			description = "Deletes a couple or a child-and-parents relationship. The people themselves stay." + SHARED)
 	Result deleteRelationship(
 			@McpToolParam(description = "couple for spouses, parents for a child and parents",
@@ -191,7 +191,7 @@ class EditTools {
 		return this.editor.deleteRelationship(this.session.token(), kind, relationshipId, reason);
 	}
 
-	@McpTool(name = "add_source", title = "Add source",
+	@McpTool(generateOutputSchema = true, name ="add_source", title = "Add source",
 			description = "Creates a source and attaches it to a person. Adds nothing if the person already has a "
 					+ "source with this title and url." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
@@ -208,7 +208,7 @@ class EditTools {
 				tags, reason);
 	}
 
-	@McpTool(name = "tag_source", title = "Tag source",
+	@McpTool(generateOutputSchema = true, name ="tag_source", title = "Tag source",
 			description = "Sets what about a person an attached source supports. Replaces all its tags, so give the "
 					+ "old ones too if they still hold; an empty list removes them." + SHARED)
 	Result tagSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
@@ -219,7 +219,7 @@ class EditTools {
 		return this.editor.tagSource(this.session.token(), personId, referenceId, tags, reason);
 	}
 
-	@McpTool(name = "save_source", title = "Change source",
+	@McpTool(generateOutputSchema = true, name ="save_source", title = "Change source",
 			description = "Changes the title, link, citation or note of a source." + KEEP + SHARED)
 	Result saveSource(
 			@McpToolParam(description = "Source descriptionId from get_sources", required = true) String descriptionId,
@@ -233,7 +233,7 @@ class EditTools {
 				new EditView.Source(title, url, citation, note), reason);
 	}
 
-	@McpTool(name = "detach_source", title = "Detach source",
+	@McpTool(generateOutputSchema = true, name ="detach_source", title = "Detach source",
 			description = "Detaches a source from a person. The source itself is not deleted." + SHARED)
 	Result detachSource(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "referenceId from get_sources", required = true) String referenceId,
@@ -241,7 +241,7 @@ class EditTools {
 		return this.editor.detachSource(this.session.token(), personId, referenceId, reason);
 	}
 
-	@McpTool(name = "delete_source", title = "Delete source",
+	@McpTool(generateOutputSchema = true, name ="delete_source", title = "Delete source",
 			description = "Deletes a source for good and returns what it said. Only for a source created by mistake; "
 					+ "detach it from every person first. To take a source off one person, use detach_source." + SHARED)
 	Result deleteSource(
@@ -250,7 +250,7 @@ class EditTools {
 		return this.editor.deleteSource(this.session.token(), descriptionId, reason);
 	}
 
-	@McpTool(name = "save_note", title = "Add or change note",
+	@McpTool(generateOutputSchema = true, name ="save_note", title = "Add or change note",
 			description = "Adds a note to a person, or replaces an existing one when noteId is given." + SHARED)
 	Result saveNote(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Note id from get_notes, to change that note", required = false) String noteId,
@@ -260,7 +260,7 @@ class EditTools {
 		return this.editor.saveNote(this.session.token(), personId, noteId, subject, text, reason);
 	}
 
-	@McpTool(name = "delete_note", title = "Delete note", description = "Deletes a note about a person." + SHARED)
+	@McpTool(generateOutputSchema = true, name ="delete_note", title = "Delete note", description = "Deletes a note about a person." + SHARED)
 	Result deleteNote(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Note id from get_notes", required = true) String noteId,
 			@McpToolParam(description = REASON, required = true) String reason) {

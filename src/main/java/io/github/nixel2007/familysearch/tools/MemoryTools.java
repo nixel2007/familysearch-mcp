@@ -37,7 +37,7 @@ class MemoryTools {
 	record UploadLink(String url, String command, long validMinutes) {
 	}
 
-	@McpTool(name = "create_upload_link", title = "Upload photo or document",
+	@McpTool(generateOutputSchema = true, name ="create_upload_link", title = "Upload photo or document",
 			description = "Gives a single-use link for attaching a scan, photo, PDF or audio file of up to 15 MB to a "
 					+ "person. Send the file itself to the link with the returned command." + PUBLIC,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
@@ -54,7 +54,7 @@ class MemoryTools {
 				UploadLinks.LIFETIME.toMinutes());
 	}
 
-	@McpTool(name = "add_story", title = "Add story",
+	@McpTool(generateOutputSchema = true, name ="add_story", title = "Add story",
 			description = "Attaches a story, a titled text, to a person's memories. The short biography on the person's "
 					+ "page is the LifeSketch fact instead." + PUBLIC,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
@@ -64,7 +64,7 @@ class MemoryTools {
 		return this.memories.addStory(this.session.token(), personId, title, text);
 	}
 
-	@McpTool(name = "delete_memory", title = "Delete memory",
+	@McpTool(generateOutputSchema = true, name ="delete_memory", title = "Delete memory",
 			description = "Deletes a photo, document or story for good, for every person it is attached to. Only what "
 					+ "the session owner uploaded can be deleted.")
 	Result deleteMemory(@McpToolParam(description = "Memory id from get_memories", required = true) String memoryId,

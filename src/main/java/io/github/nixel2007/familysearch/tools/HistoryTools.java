@@ -25,7 +25,7 @@ class HistoryTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "get_changes", title = "Get change history",
+	@McpTool(generateOutputSchema = true, name ="get_changes", title = "Get change history",
 			description = "Who changed a person, when and why, newest first, with what was there before and after.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	ChangesView getChanges(@McpToolParam(description = "Person id, e.g. KWCB-XXX", required = true) String personId,
@@ -34,7 +34,7 @@ class HistoryTools {
 		return this.history.changes(this.session.token(), personId, from);
 	}
 
-	@McpTool(name = "restore_change", title = "Restore change",
+	@McpTool(generateOutputSchema = true, name ="restore_change", title = "Restore change",
 			description = "Brings back a deleted name or fact as it is in the after field of a change: pass the earlier "
 					+ "change that holds the right value, not the deletion itself. The name or fact is added as a new "
 					+ "one, so if it still exists and was only edited, do not use this: call save_fact or save_name with "
@@ -46,7 +46,7 @@ class HistoryTools {
 		return this.history.restoreChange(this.session.token(), changeId, reason);
 	}
 
-	@McpTool(name = "restore_person", title = "Restore person",
+	@McpTool(generateOutputSchema = true, name ="restore_person", title = "Restore person",
 			description = "Brings back a person who was deleted or merged into another one, under the same id. After a "
 					+ "merge their facts and relationships come back too, but the copies stay with the survivor: find "
 					+ "them with get_changes and get_relatives of the survivor and delete them." + SHARED)
