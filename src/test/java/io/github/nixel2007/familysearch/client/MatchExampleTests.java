@@ -35,7 +35,7 @@ class MatchExampleTests {
 	}
 
 	private static List<NameForm> forms(String given, String surname) {
-		Name name = Name.of(null, new EditView.Name("http://gedcomx.org/BirthName", given, surname, true), null);
+		Name name = Name.of(null, new EditView.Name("http://gedcomx.org/BirthName", "ru", given, surname, true), null);
 		Person person = Person.create(false, null, name, List.of(), null);
 		return MatchExample.of(person).persons().getFirst().names().getFirst().nameForms();
 	}

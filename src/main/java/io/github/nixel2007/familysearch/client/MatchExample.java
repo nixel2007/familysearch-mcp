@@ -40,8 +40,8 @@ record MatchExample(String description, List<MainSource> sourceDescriptions, Lis
 	}
 
 	/**
-	 * FamilySearch adds a Latin form to every name in the tree by itself, and finds
-	 * nobody by a Russian name without one.
+	 * FamilySearch finds nobody by a Russian name alone, so it gets a Latin form too. The
+	 * form is only for the search and never gets into the tree.
 	 */
 	private static Name withLatinForm(Name name) {
 		List<NameForm> forms = name.nameForms()
@@ -57,7 +57,8 @@ record MatchExample(String description, List<MainSource> sourceDescriptions, Lis
 			.stream()
 			.map((part) -> new NamePart(part.type(), LATIN.transliterate(part.value())))
 			.toList();
-		return new NameForm(parts.stream().map(NamePart::value).collect(Collectors.joining(" ")), parts);
+		String fullText = parts.stream().map(NamePart::value).collect(Collectors.joining(" "));
+		return new NameForm(null, fullText, parts);
 	}
 
 	record MainSource(String id, String about) {

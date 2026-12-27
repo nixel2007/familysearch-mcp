@@ -50,13 +50,14 @@ class EditTests {
 	static final String ENCODED_REASON = "%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0%20"
 			+ "%D1%81%D0%B5%D1%80%D0%B2%D0%B5%D1%80%D0%B0";
 
-	private static final NewPerson DECEASED = new NewPerson("Тест", "Проверкин", "Male", false,
+	private static final NewPerson DECEASED = new NewPerson("ru", "Тест", "Проверкин", "Male", false,
 			new Fact(null, "1900", "+1900", "Тула", null), null);
 
 	private static final String CURRENT = """
 			{"persons": [{"id": "TEST-AAA",
 			  "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
-			    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+			    {"lang": "ru", "fullText": "Тест Проверкин", "parts": [
+			     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 			     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
 			  "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
 			    "date": {"original": "1900", "formal": "+1900"}, "place": {"original": "Тула"}}]}]}
@@ -95,14 +96,15 @@ class EditTests {
 				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
 				  "attribution": {"changeMessage": "Проверка сервера"},
 				  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
-				    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+				    {"lang": "ru", "fullText": "Тест Проверкин", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}],
 				  "facts": [{"type": "http://gedcomx.org/Birth", "date": {"original": "1900", "formal": "+1900"},
 				    "place": {"original": "Тула"}}]}]}
 				""", created("X-Entity-Id", "TEST-AAA"));
 
-		CreationView result = this.editor.createPerson("token-1", new NewPerson("Тест", "Проверкин", "Male", true,
-				new Fact(null, "1900", "+1900", "Тула", null), null), false, REASON);
+		CreationView result = this.editor.createPerson("token-1", new NewPerson("ru", "Тест", "Проверкин", "Male",
+				true, new Fact(null, "1900", "+1900", "Тула", null), null), false, REASON);
 
 		assertThat(result.id()).isEqualTo("TEST-AAA");
 	}
@@ -115,9 +117,11 @@ class EditTests {
 					{"description": "#main", "sourceDescriptions": [{"id": "main", "about": "#example"}],
 					 "persons": [{"id": "example", "gender": {"type": "http://gedcomx.org/Male"},
 					  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
-					    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+					    {"lang": "ru", "fullText": "Тест Проверкин", "parts": [
+					     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 					     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]},
-					    {"fullText": "Test Proverkin", "parts": [{"type": "http://gedcomx.org/Given", "value": "Test"},
+					    {"fullText": "Test Proverkin", "parts": [
+					     {"type": "http://gedcomx.org/Given", "value": "Test"},
 					     {"type": "http://gedcomx.org/Surname", "value": "Proverkin"}]}]}],
 					  "facts": [{"type": "http://gedcomx.org/Birth", "date": {"original": "1900", "formal": "+1900"},
 					    "place": {"original": "Тула"}}]}]}
@@ -208,18 +212,51 @@ class EditTests {
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/BirthName", "preferred": false,
 				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
-				    {"fullText": "Тест Проверкин", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"},
+				    {"lang": "ru", "fullText": "Тест Проверкин", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
 				""", created(HttpHeaders.LOCATION, PERSON + "/conclusions/n-9"));
 
 		Result repeated = this.editor.saveName("token-1", "TEST-AAA", null,
-				new Name("BirthName", "Тест", "Проверкин", null), REASON);
+				new Name("BirthName", "ru", "Тест", "Проверкин", null), REASON);
 		Result notPreferred = this.editor.saveName("token-1", "TEST-AAA", null,
-				new Name("BirthName", "Тест", "Проверкин", false), REASON);
+				new Name("BirthName", "ru", "Тест", "Проверкин", false), REASON);
 
 		assertThat(repeated.id()).isEqualTo("n-1");
 		assertThat(repeated.done()).contains("already");
 		assertThat(notPreferred.id()).isEqualTo("n-9");
+	}
+
+	/**
+	 * A Russian and a Serbian name may be spelled alike.
+	 */
+	@Test
+	void sameSpellingInAnotherLanguageIsAnotherName() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/BirthName",
+				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
+				    {"lang": "sr", "fullText": "Тест Проверкин", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
+				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
+				""", withNoContent());
+		read(PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [
+				  {"id": "n-1", "type": "http://gedcomx.org/BirthName", "nameForms": [
+				   {"lang": "ru", "fullText": "Тест Проверкин", "parts": [
+				    {"type": "http://gedcomx.org/Given", "value": "Тест"},
+				    {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]},
+				  {"id": "n-2", "type": "http://gedcomx.org/BirthName", "nameForms": [
+				   {"lang": "sr", "fullText": "Тест Проверкин", "parts": [
+				    {"type": "http://gedcomx.org/Given", "value": "Тест"},
+				    {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
+				""");
+
+		Result result = this.editor.saveName("token-1", "TEST-AAA", null,
+				new Name("BirthName", "sr", "Тест", "Проверкин", null), REASON);
+
+		assertThat(result.done()).isEqualTo("Name added");
+		assertThat(result.id()).isEqualTo("n-2");
 	}
 
 	@Test
@@ -260,19 +297,19 @@ class EditTests {
 		readCurrent();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/MarriedName",
-				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [{"fullText": "Проба",
+				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [{"lang": "ru", "fullText": "Проба",
 				  "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]}]}]}
 				""", withNoContent());
 		read(PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [
 				  {"id": "n-1", "type": "http://gedcomx.org/BirthName", "nameForms": [{"fullText": "Проба",
 				   "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]},
-				  {"id": "n-2", "type": "http://gedcomx.org/MarriedName", "nameForms": [{"fullText": "Проба",
+				  {"id": "n-2", "type": "http://gedcomx.org/MarriedName", "nameForms": [{"lang": "ru", "fullText": "Проба",
 				   "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]}]}]}]}
 				""");
 
-		Result result = this.editor.saveName("token-1", "TEST-AAA", null, new Name("MarriedName", "Проба", null, null),
-				REASON);
+		Result result = this.editor.saveName("token-1", "TEST-AAA", null,
+				new Name("MarriedName", "ru", "Проба", null, null), REASON);
 
 		assertThat(result.id()).isEqualTo("n-2");
 	}
@@ -395,7 +432,7 @@ class EditTests {
 				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
 				  "attribution": {"changeMessage": "Проверка сервера"},
 				  "names": [{"type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
-				    {"fullText": "Тест", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"}]}]}],
+				    {"lang": "ru", "fullText": "Тест", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"}]}]}],
 				  "facts": [{"type": "http://gedcomx.org/Birth",
 				    "place": {"original": "Тула", "description": "#77"}}]}]}
 				""", created("X-Entity-Id", "TEST-AAA"));
@@ -410,7 +447,8 @@ class EditTests {
 				""", created("X-Entity-Id", "CPL1-AAA"));
 		Fact inTula = new Fact(null, null, null, "Тула", "77", null);
 
-		this.editor.createPerson("token-1", new NewPerson("Тест", null, "Male", true, inTula, null), false, REASON);
+		this.editor.createPerson("token-1", new NewPerson("ru", "Тест", null, "Male", true, inTula, null), false,
+				REASON);
 		this.editor.linkSpouses("token-1", "TEST-AAA", "TEST-BBB", inTula, REASON);
 	}
 
@@ -453,15 +491,56 @@ class EditTests {
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
 				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
-				    {"fullText": "Тест Иванович Проверкин", "parts": [
+				    {"lang": "ru", "fullText": "Тест Иванович Проверкин", "parts": [
 				     {"type": "http://gedcomx.org/Given", "value": "Тест Иванович"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
 				""", withNoContent());
 
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
-				new Name(null, "Тест Иванович", null, null), REASON);
+				new Name(null, "ru", "Тест Иванович", null, null), REASON);
 
 		assertThat(Answer.of(result).<String>read("$.before.name.fullText")).isEqualTo("Тест Проверкин");
+	}
+
+	@Test
+	void changedNameKeepsItsLatinFormAndTellsAboutIt() {
+		read(PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
+				  "preferred": true, "nameForms": [
+				    {"lang": "ru", "fullText": "Тест", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"}]},
+				    {"lang": "ru-Latn", "fullText": "Test", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Test"}]}, {"fullText": "Teste"}]}]}]}
+				""");
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
+				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
+				    {"lang": "ru", "fullText": "Проба", "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]},
+				    {"lang": "ru-Latn", "fullText": "Test", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Test"}]}, {"fullText": "Teste"}]}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
+				new Name(null, "ru", "Проба", null, null), REASON);
+
+		assertThat(result.done()).startsWith("Name changed").endsWith("Test (ru-Latn), Teste");
+	}
+
+	@Test
+	void changesOnlyTheLanguageOfName() {
+		readCurrent();
+		write(HttpMethod.POST, PERSON, """
+				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
+				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
+				    {"lang": "sr", "fullText": "Тест Проверкин", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
+				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
+				""", withNoContent());
+
+		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1", new Name(null, "sr", null, null, null),
+				REASON);
+
+		assertThat(result.done()).isEqualTo("Name changed");
+		assertThat(Answer.of(result).<String>read("$.before.name.language")).isEqualTo("ru");
 	}
 
 	@Test

@@ -235,8 +235,25 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 				parts.add(new NamePart(GEDCOMX + "Surname", name.surname()));
 			}
 			String fullText = parts.stream().map(NamePart::value).collect(Collectors.joining(" "));
-			return new Name(id, textOrNull(name.type()), name.preferred(), List.of(new NameForm(fullText, parts)),
-					attribution);
+			NameForm form = new NameForm(textOrNull(name.language()), fullText, parts);
+			return new Name(id, textOrNull(name.type()), name.preferred(), List.of(form), attribution);
+		}
+
+		/**
+		 * The same name with what it had in other languages or letters: FamilySearch
+		 * erases the forms an edit does not mention.
+		 */
+		Name withOtherFormsOf(Name old) {
+			return new Name(this.id, this.type, this.preferred,
+					Stream.concat(this.nameForms.stream(), old.otherForms().stream()).toList(), this.attribution);
+		}
+
+		String language() {
+			return first(this.nameForms).map(NameForm::lang).orElse(null);
+		}
+
+		List<NameForm> otherForms() {
+			return this.nameForms.stream().skip(1).toList();
 		}
 
 		String fullText() {
@@ -254,7 +271,11 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 	}
 
-	record NameForm(String fullText, List<NamePart> parts) {
+	/**
+	 * A name in one language and one kind of letters, such as {@code ru} or
+	 * {@code ru-Latn}.
+	 */
+	record NameForm(String lang, String fullText, List<NamePart> parts) {
 
 		NameForm {
 			parts = orEmpty(parts);

@@ -177,14 +177,14 @@ class McpServerTests {
 				{"person1Id": "KWCB-XXX", "person2Id": "KWCB-YYY", "marriagePlace": "Тула",
 				 "marriagePlaceId": "77", "reason": "r"}""");
 		call(accessToken, "create_person", """
-				{"given": "Иван", "sex": "Male", "living": false, "birthPlace": "Тула", "birthPlaceId": "77",
+				{"nameLanguage": "ru", "given": "Иван", "sex": "Male", "living": false, "birthPlace": "Тула", "birthPlaceId": "77",
 				 "deathPlace": "Рязань", "deathPlaceId": "88", "reason": "r"}""");
 
 		then(this.editor).should().saveFact(TOKEN, "KWCB-XXX", null, inTula, "r");
 		then(this.editor).should().saveCoupleFact(TOKEN, "CPL1-AAA", null, inTula, "r");
 		then(this.editor).should().linkSpouses(TOKEN, "KWCB-XXX", "KWCB-YYY", inTula, "r");
 		then(this.editor).should()
-			.createPerson(TOKEN, new NewPerson("Иван", null, "Male", false, inTula, inRyazan), false, "r");
+			.createPerson(TOKEN, new NewPerson("ru", "Иван", null, "Male", false, inTula, inRyazan), false, "r");
 	}
 
 	@Test
@@ -201,6 +201,28 @@ class McpServerTests {
 		then(this.editor).should()
 			.addSource(TOKEN, "KWCB-XXX", new EditView.Source("t", null, null, null), List.of("Name", "Birth"), "r");
 		then(this.editor).should().tagSource(TOKEN, "KWCB-XXX", "ref-1", List.of("Death"), "r");
+	}
+
+	/**
+	 * FamilySearch would take a name without a language for an English one.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			create_person | {"given": "Иван", "sex": "Male", "living": true, "reason": "r"} | nameLanguage
+			save_name | {"personId": "KWCB-XXX", "nameId": "n-1", "given": "Иван", "reason": "r"} | language
+			""")
+	void nameIsRefusedWithoutItsLanguage(String tool, String arguments, String missing) throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+
+		this.mvc
+			.perform(rpc("tools/call", "{\"name\": \"%s\", \"arguments\": %s}".formatted(tool, arguments))
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.isError").value(true))
+			.andExpect(jsonPath("$.result.content[0].text").value(containsString("'" + missing + "'")));
+
+		then(this.editor).shouldHaveNoInteractions();
 	}
 
 	private void call(String accessToken, String tool, String arguments) throws Exception {

@@ -32,7 +32,7 @@ class FamilySearchClientTests {
 			  "display": {"name": "Иван Петров", "gender": "Male", "lifespan": "1865-1920"},
 			  "names": [
 			    {"id": "n-1", "type": "http://gedcomx.org/BirthName", "preferred": true, "nameForms": [
-			      {"fullText": "Иван Петров", "parts": [{"type": "http://gedcomx.org/Given", "value": "Иван"},
+			      {"lang": "ru", "fullText": "Иван Петров", "parts": [{"type": "http://gedcomx.org/Given", "value": "Иван"},
 			       {"type": "http://gedcomx.org/Surname", "value": "Петров"}]}]},
 			    {"id": "n-2", "preferred": false,"nameForms": [{"fullText": "Ivan Petrov"}]}
 			  ],
@@ -67,8 +67,8 @@ class FamilySearchClientTests {
 		assertThat(person).isNotNull();
 		assertThat(person.name()).isEqualTo("Иван Петров");
 		assertThat(person.names()).containsExactly(
-				new PersonView.NameView("n-1", "BirthName", "Иван", "Петров", "Иван Петров", true),
-				new PersonView.NameView("n-2", null, null, null, "Ivan Petrov", false));
+				new PersonView.NameView("n-1", "BirthName", "ru", "Иван", "Петров", "Иван Петров", true),
+				new PersonView.NameView("n-2", null, null, null, null, "Ivan Petrov", false));
 		assertThat(person.living()).isFalse();
 		assertThat(person.gender()).isEqualTo("Male");
 		assertThat(person.lifespan()).isEqualTo("1865-1920");

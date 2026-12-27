@@ -145,7 +145,7 @@ public class FamilySearchEditor {
 		if (person.death() != null) {
 			facts.add(GedcomxDocument.Fact.of(null, GEDCOMX + "Death", person.death(), null));
 		}
-		Name name = new Name(GEDCOMX + "BirthName", person.given(), person.surname(), true);
+		Name name = new Name(GEDCOMX + "BirthName", person.nameLanguage(), person.given(), person.surname(), true);
 		Person body = Person.create(person.living(), new Gender(null, sexType(person.sex()), null),
 				GedcomxDocument.Name.of(null, name, null), facts, attribution);
 		// Other people's living relatives are hidden, so there is nobody to compare with
@@ -261,34 +261,46 @@ public class FamilySearchEditor {
 		Attribution attribution = attribution(reason);
 		requireId(personId);
 		String subject = "name of " + personId;
-		Content before = null;
-		Name merged = new Name(nameType(name.type()), name.given(), name.surname(), name.preferred());
+		String type = nameType(name.type());
 		if (nameId != null) {
 			GedcomxDocument.Name old = byId(readPerson(token, personId, subject).names(), nameId)
 				.orElseThrow(() -> FamilySearchHttp.notFound("name " + nameId + " of " + personId));
-			before = Gedcomx.content(old);
-			merged = new Name((merged.type() != null) ? merged.type() : old.type(),
+			Name merged = new Name((type != null) ? type : old.type(), name.language(),
 					(name.given() != null) ? name.given() : old.part("Given"),
 					(name.surname() != null) ? name.surname() : old.part("Surname"),
 					(name.preferred() != null) ? name.preferred() : (Boolean) Boolean.TRUE.equals(old.preferred()));
+			requireName(merged.given(), merged.surname());
+			GedcomxDocument.Name body = GedcomxDocument.Name.of(nameId, merged, attribution).withOtherFormsOf(old);
+			changePerson(token, personId, GedcomxDocument.of(Person.change(personId, body)), subject);
+			return new Result("Name changed" + aboutOtherForms(old, body), nameId, Gedcomx.content(old));
 		}
-		requireName(merged.given(), merged.surname());
-		GedcomxDocument.Name body = GedcomxDocument.Name.of(nameId, merged, attribution);
-		if (nameId == null) {
-			List<String> same = ids(readPerson(token, personId, subject).names(),
-					(found) -> Gedcomx.alreadySays(found, body));
-			if (!same.isEmpty()) {
-				return new Result("Nothing added, the same name is there already", same.getFirst(), null);
-			}
+		requireName(name.given(), name.surname());
+		GedcomxDocument.Name body = GedcomxDocument.Name.of(null,
+				new Name(type, name.language(), name.given(), name.surname(), name.preferred()), attribution);
+		List<String> same = ids(readPerson(token, personId, subject).names(),
+				(found) -> Gedcomx.alreadySays(found, body));
+		if (!same.isEmpty()) {
+			return new Result("Nothing added, the same name is there already", same.getFirst(), null);
 		}
 		Written written = changePerson(token, personId, GedcomxDocument.of(Person.change(personId, body)), subject);
-		if (nameId != null) {
-			return new Result("Name changed", nameId, before);
-		}
 		String id = (written.id() != null) ? written.id()
 				: findAdded(() -> readPerson(token, personId, "what was added").names(),
 						(found) -> Gedcomx.matches(found, body));
 		return new Result("Name added", id, null);
+	}
+
+	/**
+	 * After a change of the text the other forms may no longer agree with it.
+	 */
+	private static String aboutOtherForms(GedcomxDocument.Name old, GedcomxDocument.Name changed) {
+		if (old.otherForms().isEmpty() || Objects.equals(old.fullText(), changed.fullText())) {
+			return "";
+		}
+		return ". The forms in other languages or letters stay as they were, check them on the site: "
+				+ old.otherForms()
+					.stream()
+					.map((form) -> form.fullText() + ((form.lang() != null) ? " (" + form.lang() + ")" : ""))
+					.collect(Collectors.joining(", "));
 	}
 
 	public Result setSex(String token, String personId, String sex, String reason) {
