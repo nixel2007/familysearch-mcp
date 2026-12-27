@@ -17,6 +17,8 @@ import io.github.nixel2007.familysearch.client.PeopleView.Parents;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -236,6 +238,21 @@ class PeopleTests {
 					"Тульская губерния", "Илья", null, null));
 		assertThat(this.people.sources("token-1", List.of("TEST-AAA"), true).sources()).singleElement()
 			.satisfies((source) -> assertThat(source.citation()).isEqualTo(citation));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = { "Илья, 23 May 1866. | Илья", "Child, May 23, 1866. | Child",
+			"John Smith, Jr, 1866. | John Smith, Jr", "John R. Miller. | John R. Miller",
+			"Anna, 1866-1867. | Anna" })
+	void takesOnlyTheNameFromCitation(String ending, String name) {
+		answer("?pids=TEST-AAA", people("TEST-AAA"));
+		answer("/TEST-AAA/sources", """
+				{"persons": [{"id": "TEST-AAA", "sources": [{"id": "ref-1", "descriptionId": "SRC2-AAA"}]}],
+				 "sourceDescriptions": [{"id": "SRC2-AAA", "citations": [{"value": "Parent in entry for %s"}]}]}
+				""".formatted(ending));
+
+		assertThat(this.people.sources("token-1", List.of("TEST-AAA"), false).sources()).singleElement()
+			.satisfies((source) -> assertThat(source.entryFor()).isEqualTo(name));
 	}
 
 	@Test

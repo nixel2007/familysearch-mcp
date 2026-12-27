@@ -62,9 +62,10 @@ final class Gedcomx {
 	private static final Pattern RESTORE_LINK = Pattern.compile("/changes/([^/?]+)/restore");
 
 	/**
-	 * The name goes up to the date, which is not always there.
+	 * The name goes up to the date, which is not always there: 23 May 1866 or May 23, 1866.
 	 */
-	private static final Pattern ENTRY_FOR = Pattern.compile(" in entry for (.+?)(, [^,]*\\d{4})?\\.?$");
+	private static final Pattern ENTRY_FOR = Pattern
+		.compile(" in entry for (.+?)(, (\\p{L}+\\.? \\d{1,2}, )?[^,]*\\d{4})?\\.?$");
 
 	private Gedcomx() {
 	}
