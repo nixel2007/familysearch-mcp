@@ -1,26 +1,28 @@
 package io.github.nixel2007.familysearch.config;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Content;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
 
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Spring AI reports a failed tool as the exception message followed by the message of its
- * root cause. An exception without a cause is its own root, so the text comes out twice.
+ * Changes in the tools that Spring AI makes from the annotated methods.
  */
 @Configuration(proxyBeanMethods = false)
-class ToolErrorConfiguration {
+class ToolConfiguration {
 
 	@Bean
-	static BeanPostProcessor singleErrorMessage() {
+	static BeanPostProcessor toolAdjustments() {
 		return new BeanPostProcessor() {
 
 			@Override
@@ -29,7 +31,8 @@ class ToolErrorConfiguration {
 						&& list.stream().allMatch(SyncToolSpecification.class::isInstance)) {
 					return list.stream()
 						.map(SyncToolSpecification.class::cast)
-						.map(ToolErrorConfiguration::withSingleErrorMessage)
+						.map((tool) -> new SyncToolSpecification(withoutUnknownArguments(tool.tool()),
+								withSingleErrorMessage(tool).callHandler()))
 						.toList();
 				}
 				return bean;
@@ -38,6 +41,22 @@ class ToolErrorConfiguration {
 		};
 	}
 
+	/**
+	 * The generated schema lets through arguments the tool does not have, so a misspelled
+	 * one would be lost silently.
+	 */
+	private static Tool withoutUnknownArguments(Tool tool) {
+		Map<String, Object> schema = new LinkedHashMap<>(tool.inputSchema());
+		schema.put("additionalProperties", false);
+		return new Tool(tool.name(), tool.title(), tool.description(), schema, tool.outputSchema(), tool.annotations(),
+				tool.meta(), tool.icons());
+	}
+
+	/**
+	 * Spring AI reports a failed tool as the exception message followed by the message of
+	 * its root cause. An exception without a cause is its own root, so the text comes out
+	 * twice.
+	 */
 	private static SyncToolSpecification withSingleErrorMessage(SyncToolSpecification tool) {
 		return new SyncToolSpecification(tool.tool(), (context, request) -> {
 			CallToolResult result = tool.callHandler().apply(context, request);
@@ -46,7 +65,7 @@ class ToolErrorConfiguration {
 	}
 
 	private static CallToolResult withoutRepeatedLines(CallToolResult result) {
-		List<Content> content = result.content().stream().map(ToolErrorConfiguration::withoutRepeatedLines).toList();
+		List<Content> content = result.content().stream().map(ToolConfiguration::withoutRepeatedLines).toList();
 		return CallToolResult.builder().content(content).isError(true).build();
 	}
 

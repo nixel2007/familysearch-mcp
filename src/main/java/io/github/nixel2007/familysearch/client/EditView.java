@@ -1,5 +1,9 @@
 package io.github.nixel2007.familysearch.client;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+import org.jspecify.annotations.Nullable;
+
 /**
  * What an edit takes and what it returns. When changing something that exists,
  * {@code null} leaves a field as it was and an empty string clears it.
@@ -32,13 +36,16 @@ public final class EditView {
 			Fact death) {
 	}
 
-	public record Source(String title, String url, String citation, String note) {
+	@JsonInclude(Include.NON_NULL)
+	public record Source(@Nullable String title, @Nullable String url, @Nullable String citation,
+			@Nullable String note) {
 	}
 
 	/**
 	 * {@code before} is the previous content, so that the edit can be undone.
 	 */
-	public record Result(String done, String id, Content before) {
+	@JsonInclude(Include.NON_NULL)
+	public record Result(String done, @Nullable String id, @Nullable Content before) {
 	}
 
 }

@@ -185,6 +185,7 @@ final class Gedcomx {
 						reference.tags()
 							.stream()
 							.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
+							.filter(Objects::nonNull)
 							.toList());
 			})
 			.toList();

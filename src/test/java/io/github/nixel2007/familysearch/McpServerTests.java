@@ -9,6 +9,7 @@ import io.github.nixel2007.familysearch.agent.TestAgent;
 import io.github.nixel2007.familysearch.client.EditView;
 import io.github.nixel2007.familysearch.client.EditView.Fact;
 import io.github.nixel2007.familysearch.client.EditView.NewPerson;
+import io.github.nixel2007.familysearch.client.EditView.Result;
 import io.github.nixel2007.familysearch.client.FamilySearchClient;
 import io.github.nixel2007.familysearch.client.FamilySearchEditor;
 import io.github.nixel2007.familysearch.client.FamilySearchException;
@@ -201,6 +202,50 @@ class McpServerTests {
 		then(this.editor).should()
 			.addSource(TOKEN, "KWCB-XXX", new EditView.Source("t", null, null, null), List.of("Name", "Birth"), "r");
 		then(this.editor).should().tagSource(TOKEN, "KWCB-XXX", "ref-1", List.of("Death"), "r");
+	}
+
+	@Test
+	void everyToolDescribesItsAnswerAndRefusesUnknownArguments() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+
+		this.mvc.perform(rpc("tools/list", "{}").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.tools[?(!@.outputSchema)].name").isEmpty())
+			.andExpect(jsonPath("$.result.tools[?(!(@.inputSchema.additionalProperties == false))].name").isEmpty());
+	}
+
+	@Test
+	void misspelledArgumentIsRefusedInsteadOfLost() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		uploadToken();
+
+		this.mvc
+			.perform(rpc("tools/call", """
+					{"name": "save_fact", "arguments":
+					 {"personId": "KWCB-XXX", "factID": "f-1", "type": "Birth", "reason": "r"}}""")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.isError").value(true))
+			.andExpect(jsonPath("$.result.content[0].text").value(containsString("factID")));
+
+		then(this.editor).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void answerIsStructuredAndStillReadableAsText() throws Exception {
+		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
+		given(this.editor.deletePerson(TOKEN, "KWCB-XXX", "r")).willReturn(new Result("Deleted", "KWCB-XXX", null));
+		uploadToken();
+
+		this.mvc
+			.perform(rpc("tools/call", """
+					{"name": "delete_person", "arguments": {"personId": "KWCB-XXX", "reason": "r"}}""")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.result.isError").value(not(true)))
+			.andExpect(jsonPath("$.result.structuredContent.done").value("Deleted"))
+			.andExpect(jsonPath("$.result.content[0].text").value(containsString("Deleted")));
 	}
 
 	/**

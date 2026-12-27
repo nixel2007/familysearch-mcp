@@ -28,7 +28,7 @@ class MergeTools {
 		this.session = session;
 	}
 
-	@McpTool(name = "compare_people", title = "Compare two people",
+	@McpTool(generateOutputSchema = true, name ="compare_people", title = "Compare two people",
 			description = "Shows whether two people can be merged as duplicates and what the merge would do: what only "
 					+ "one of them has and where they conflict. Changes nothing. For relationships and "
 					+ "sources only the id is given; look it up with get_relatives or get_sources. Notes are not "
@@ -40,7 +40,7 @@ class MergeTools {
 		return this.merge.compare(this.session.token(), survivorId, duplicateId);
 	}
 
-	@McpTool(name = "merge_people", title = "Merge duplicates",
+	@McpTool(generateOutputSchema = true, name ="merge_people", title = "Merge duplicates",
 			description = "Merges a duplicate into another person. Everything only the duplicate has is copied and in "
 					+ "conflicts the survivor's version stays, unless told otherwise. Run compare_people first and "
 					+ "make sure by the sources that this is one person: undo_merge works only until the survivor is changed. The tree is shared "
@@ -57,7 +57,7 @@ class MergeTools {
 				new MergeView.Choices(takeFromDuplicate, leaveOut), reason);
 	}
 
-	@McpTool(name = "undo_merge", title = "Undo merge",
+	@McpTool(generateOutputSchema = true, name ="undo_merge", title = "Undo merge",
 			description = "Undoes a merge completely: the duplicate comes back and everything copied leaves the "
 					+ "survivor. Works only until the survivor is changed after the merge. If it is refused, use "
 					+ "restore_person and delete the copies. The tree is shared worldwide, so others will see this "
@@ -71,14 +71,14 @@ class MergeTools {
 		return this.merge.undo(this.session.token(), survivorId, duplicateId, Boolean.TRUE.equals(notAMatch), reason);
 	}
 
-	@McpTool(name = "get_not_a_match", title = "Get people marked as different",
+	@McpTool(generateOutputSchema = true, name ="get_not_a_match", title = "Get people marked as different",
 			description = "People marked as not being the same person as this one, with the reasons.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	DifferentPeopleView getNotAMatch(@McpToolParam(description = "Person id", required = true) String personId) {
 		return this.merge.different(this.session.token(), personId);
 	}
 
-	@McpTool(name = "mark_not_a_match", title = "Mark two people as different",
+	@McpTool(generateOutputSchema = true, name ="mark_not_a_match", title = "Mark two people as different",
 			description = "Records that two similar people are not the same person, so that FamilySearch does not offer "
 					+ "them as duplicates. Merging them stays possible. Do it only when the sources show it. The tree "
 					+ "is shared worldwide, so others will see this. unmark_not_a_match takes it back.")
@@ -89,7 +89,7 @@ class MergeTools {
 		return this.merge.markDifferent(this.session.token(), personId, otherPersonId, reason);
 	}
 
-	@McpTool(name = "unmark_not_a_match", title = "Take back the mark that two people are different",
+	@McpTool(generateOutputSchema = true, name ="unmark_not_a_match", title = "Take back the mark that two people are different",
 			description = "Takes back mark_not_a_match: the two can be offered as duplicates and merged again.")
 	Result unmarkNotAMatch(@McpToolParam(description = "Id of one person", required = true) String personId,
 			@McpToolParam(description = "Id of the other person", required = true) String otherPersonId,
