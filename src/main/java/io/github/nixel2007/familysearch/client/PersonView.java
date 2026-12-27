@@ -11,7 +11,7 @@ public record PersonView(String id, String name, String gender, boolean living, 
 	/**
 	 * A name. The {@code id} is needed to change or delete it later.
 	 */
-	public record NameView(String id, String type, String given, String surname, String fullText,
+	public record NameView(String id, String type, String language, String given, String surname, String fullText,
 			boolean preferred) {
 	}
 

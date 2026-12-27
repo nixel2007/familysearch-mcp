@@ -123,8 +123,8 @@ final class Gedcomx {
 	}
 
 	static NameView name(Name name) {
-		return new NameView(name.id(), shortType(name.type()), name.part("Given"), name.part("Surname"),
-				name.fullText(), Boolean.TRUE.equals(name.preferred()));
+		return new NameView(name.id(), shortType(name.type()), name.language(), name.part("Given"),
+				name.part("Surname"), name.fullText(), Boolean.TRUE.equals(name.preferred()));
 	}
 
 	static Content content(Conclusion conclusion) {
@@ -147,6 +147,7 @@ final class Gedcomx {
 
 	static boolean matches(Name found, Name sent) {
 		return Objects.equals(shortType(found.type()), shortType(sent.type()))
+				&& Objects.equals(found.language(), sent.language())
 				&& Objects.equals(found.fullText(), sent.fullText())
 				&& Objects.equals(found.part("Given"), sent.part("Given"))
 				&& Objects.equals(found.part("Surname"), sent.part("Surname"));

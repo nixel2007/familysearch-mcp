@@ -19,6 +19,9 @@ class EditTools {
 
 	private static final String KEEP = " When changing, omitted fields stay as they were and an empty string clears a field.";
 
+	private static final String LANGUAGE = "Language the name is written in, e.g. ru, uk, en, or ru-Latn for a Russian "
+			+ "name in Latin letters. FamilySearch reports a data problem when the letters do not fit it";
+
 	private static final String PERSON_ID = "Person id, e.g. KWCB-XXX";
 
 	private static final String REASON = "Why the edit is made, citing the source. Shown in the change history";
@@ -50,7 +53,8 @@ class EditTools {
 					+ "again with differentPerson. Look them up with search_tree first too. "
 					+ "Living people are visible only to whoever created them." + SHARED,
 			annotations = @McpTool.McpAnnotations(destructiveHint = false))
-	CreationView createPerson(@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
+	CreationView createPerson(@McpToolParam(description = LANGUAGE, required = true) String nameLanguage,
+			@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
 			@McpToolParam(description = "Birth surname", required = false) String surname,
 			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
 			@McpToolParam(description = "Whether the person is living", required = true) boolean living,
@@ -66,7 +70,7 @@ class EditTools {
 					+ "person. Default false", required = false) Boolean differentPerson,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.createPerson(this.session.token(),
-				new EditView.NewPerson(given, surname, sex, living, 
+				new EditView.NewPerson(nameLanguage, given, surname, sex, living,
 						event(birthDate, birthDateFormal, birthPlace, birthPlaceId),
 						event(deathDate, deathDateFormal, deathPlace, deathPlaceId)),
 				Boolean.TRUE.equals(differentPerson), reason);
@@ -105,12 +109,13 @@ class EditTools {
 	Result saveName(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Name id from get_person, to change that name", required = false) String nameId,
 			@McpToolParam(description = "BirthName, MarriedName, AlsoKnownAs or Nickname", required = false) String type,
+			@McpToolParam(description = LANGUAGE, required = true) String language,
 			@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
 			@McpToolParam(description = "Surname", required = false) String surname,
 			@McpToolParam(description = "Whether this is the preferred name", required = false) Boolean preferred,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveName(this.session.token(), personId, nameId,
-				new EditView.Name(type, given, surname, preferred), reason);
+				new EditView.Name(type, language, given, surname, preferred), reason);
 	}
 
 	@McpTool(name = "set_sex", title = "Set sex", description = "Changes a person's sex." + SHARED)

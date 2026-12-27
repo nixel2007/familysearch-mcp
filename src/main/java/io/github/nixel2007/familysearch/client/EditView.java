@@ -22,10 +22,14 @@ public final class EditView {
 
 	}
 
-	public record Name(String type, String given, String surname, Boolean preferred) {
+	/**
+	 * A name. {@code language} is a tag such as {@code ru} or {@code ru-Latn}.
+	 */
+	public record Name(String type, String language, String given, String surname, Boolean preferred) {
 	}
 
-	public record NewPerson(String given, String surname, String sex, boolean living, Fact birth, Fact death) {
+	public record NewPerson(String nameLanguage, String given, String surname, String sex, boolean living, Fact birth,
+			Fact death) {
 	}
 
 	public record Source(String title, String url, String citation, String note) {
