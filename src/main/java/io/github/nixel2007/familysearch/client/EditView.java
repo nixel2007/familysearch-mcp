@@ -28,12 +28,25 @@ public final class EditView {
 
 	/**
 	 * A name. {@code language} is a tag such as {@code ru} or {@code ru-Latn}.
+	 * {@code givenLatin} and {@code surnameLatin} are the same name in Latin letters.
 	 */
-	public record Name(String type, String language, String given, String surname, Boolean preferred) {
+	public record Name(String type, String language, String given, String surname, String givenLatin,
+			String surnameLatin, Boolean preferred) {
+
+		public Name(String type, String language, String given, String surname, Boolean preferred) {
+			this(type, language, given, surname, null, null, preferred);
+		}
+
 	}
 
-	public record NewPerson(String nameLanguage, String given, String surname, String sex, boolean living, Fact birth,
-			Fact death) {
+	public record NewPerson(String nameLanguage, String given, String surname, String givenLatin, String surnameLatin,
+			String sex, boolean living, Fact birth, Fact death) {
+
+		public NewPerson(String nameLanguage, String given, String surname, String sex, boolean living, Fact birth,
+				Fact death) {
+			this(nameLanguage, given, surname, null, null, sex, living, birth, death);
+		}
+
 	}
 
 	@JsonInclude(Include.NON_NULL)

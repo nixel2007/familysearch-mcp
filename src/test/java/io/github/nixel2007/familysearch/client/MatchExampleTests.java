@@ -25,7 +25,8 @@ class MatchExampleTests {
 	@Test
 	void splitsLatinFormIntoTheSameParts() {
 		assertThat(forms("Иван", "Грызлов").getLast().parts()).containsExactly(
-				new NamePart("http://gedcomx.org/Given", "Ivan"), new NamePart("http://gedcomx.org/Surname", "Gryzlov"));
+				new NamePart("http://gedcomx.org/Given", "Ivan", null),
+				new NamePart("http://gedcomx.org/Surname", "Gryzlov", null));
 	}
 
 	@ParameterizedTest
@@ -35,7 +36,7 @@ class MatchExampleTests {
 	}
 
 	private static List<NameForm> forms(String given, String surname) {
-		Name name = Name.of(null, new EditView.Name("http://gedcomx.org/BirthName", "ru", given, surname, true), null);
+		Name name = new Name("http://gedcomx.org/BirthName", true, List.of(NameForm.of("ru", given, surname)), null);
 		Person person = Person.create(false, null, name, List.of(), null);
 		return MatchExample.of(person).persons().getFirst().names().getFirst().nameForms();
 	}

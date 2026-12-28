@@ -22,6 +22,10 @@ class EditTools {
 	private static final String LANGUAGE = "Language the name is written in, e.g. ru, uk, en, or ru-Latn for a Russian "
 			+ "name in Latin letters; und if it is unknown. FamilySearch reports a data problem when the letters do not fit it";
 
+	private static final String LATIN = "The same in Latin letters, only for a name written in other letters. For ru, "
+			+ "uk and mn leave it out: FamilySearch itself makes it. Give it for other languages, or if the source "
+			+ "or the family spells it its own way";
+
 	private static final String PERSON_ID = "Person id, e.g. KWCB-XXX";
 
 	private static final String REASON = "Why the edit is made, citing the source. Shown in the change history";
@@ -56,6 +60,8 @@ class EditTools {
 	CreationView createPerson(@McpToolParam(description = LANGUAGE, required = true) String nameLanguage,
 			@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
 			@McpToolParam(description = "Birth surname", required = false) String surname,
+			@McpToolParam(description = "Given name. " + LATIN, required = false) String givenLatin,
+			@McpToolParam(description = "Surname. " + LATIN, required = false) String surnameLatin,
 			@McpToolParam(description = "Male, Female or Unknown", required = true) String sex,
 			@McpToolParam(description = "Whether the person is living", required = true) boolean living,
 			@McpToolParam(description = "Birth. " + DATE, required = false) String birthDate,
@@ -70,7 +76,7 @@ class EditTools {
 					+ "person. Default false", required = false) Boolean differentPerson,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.createPerson(this.session.token(),
-				new EditView.NewPerson(nameLanguage, given, surname, sex, living,
+				new EditView.NewPerson(nameLanguage, given, surname, givenLatin, surnameLatin, sex, living,
 						event(birthDate, birthDateFormal, birthPlace, birthPlaceId),
 						event(deathDate, deathDateFormal, deathPlace, deathPlaceId)),
 				Boolean.TRUE.equals(differentPerson), reason);
@@ -105,17 +111,21 @@ class EditTools {
 	}
 
 	@McpTool(generateOutputSchema = true, name ="save_name", title = "Add or change name",
-			description = "Adds a name to a person, or changes an existing one when nameId is given." + KEEP + SHARED)
+			description = "Adds a name to a person, or changes an existing one when nameId is given." + KEEP
+					+ " A title, a suffix and forms in other languages always stay. When a ru, uk or mn name changes, "
+					+ "its Latin form changes with it." + SHARED)
 	Result saveName(@McpToolParam(description = PERSON_ID, required = true) String personId,
 			@McpToolParam(description = "Name id from get_person, to change that name", required = false) String nameId,
 			@McpToolParam(description = "BirthName, MarriedName, AlsoKnownAs or Nickname", required = false) String type,
 			@McpToolParam(description = LANGUAGE, required = true) String language,
 			@McpToolParam(description = "Given name, with patronymic if any", required = false) String given,
 			@McpToolParam(description = "Surname", required = false) String surname,
+			@McpToolParam(description = "Given name. " + LATIN, required = false) String givenLatin,
+			@McpToolParam(description = "Surname. " + LATIN, required = false) String surnameLatin,
 			@McpToolParam(description = "Whether this is the preferred name", required = false) Boolean preferred,
 			@McpToolParam(description = REASON, required = true) String reason) {
 		return this.editor.saveName(this.session.token(), personId, nameId,
-				new EditView.Name(type, language, given, surname, preferred), reason);
+				new EditView.Name(type, language, given, surname, givenLatin, surnameLatin, preferred), reason);
 	}
 
 	@McpTool(generateOutputSchema = true, name ="set_sex", title = "Set sex", description = "Changes a person's sex." + SHARED)

@@ -124,7 +124,9 @@ final class Gedcomx {
 
 	static NameView name(Name name) {
 		return new NameView(name.id(), shortType(name.type()), name.language(), name.part("Given"),
-				name.part("Surname"), name.fullText(), Boolean.TRUE.equals(name.preferred()));
+				name.part("Surname"), name.latinForm().map((latin) -> latin.part("Given")).orElse(null),
+				name.latinForm().map((latin) -> latin.part("Surname")).orElse(null), name.fullText(),
+				Boolean.TRUE.equals(name.preferred()));
 	}
 
 	static Content content(Conclusion conclusion) {
