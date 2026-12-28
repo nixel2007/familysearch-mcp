@@ -162,18 +162,21 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	}
 
 	/**
-	 * What {@code id} is depends on the answer: in the change history it belongs to a state
-	 * of the relationship, and only {@code identifiers} refer to the relationship itself.
+	 * In the change history the {@code id} of a relationship belongs to its state, and only
+	 * the address here refers to the relationship itself.
 	 */
 	record Identifiers(@JsonProperty(GEDCOMX + "Primary") List<String> primary) {
 
-		static String idOf(Identifiers identifiers, String id) {
-			return Optional.ofNullable(identifiers)
-				.map(Identifiers::primary)
-				.flatMap(GedcomxDocument::first)
-				.filter((address) -> address.contains("-relationships/"))
+		static final Identifiers NONE = new Identifiers(null);
+
+		Identifiers {
+			primary = orEmpty(primary);
+		}
+
+		String relationshipId() {
+			return first(this.primary).filter((address) -> address.contains("-relationships/"))
 				.map((address) -> address.substring(address.lastIndexOf('/') + 1))
-				.orElse(id);
+				.orElse(null);
 		}
 
 	}
@@ -194,8 +197,8 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			return new Couple(id, null, null, null, List.of(fact), null, null);
 		}
 
-		String relationshipId() {
-			return Identifiers.idOf(this.identifiers, this.id);
+		Identifiers identified() {
+			return (this.identifiers != null) ? this.identifiers : Identifiers.NONE;
 		}
 
 		/**
@@ -215,8 +218,8 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 			parent2Facts = orEmpty(parent2Facts);
 		}
 
-		String relationshipId() {
-			return Identifiers.idOf(this.identifiers, this.id);
+		Identifiers identified() {
+			return (this.identifiers != null) ? this.identifiers : Identifiers.NONE;
 		}
 
 		boolean saysNothing() {
