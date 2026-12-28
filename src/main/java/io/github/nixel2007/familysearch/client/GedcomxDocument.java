@@ -8,17 +8,22 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import org.springframework.util.StringUtils;
 
 /**
  * A GEDCOM X document, as FamilySearch sends and takes it. Missing lists are read as
  * empty ones, and empty fields are not written.
+ *
+ * @param childAndParentsRelationships have another name in the change history
  */
 record GedcomxDocument(List<Person> persons, List<Couple> relationships,
-		List<ChildAndParents> childAndParentsRelationships, List<SourceDescription> sourceDescriptions,
+		@JsonAlias("child-and-parents-relationships") List<ChildAndParents> childAndParentsRelationships,
+		List<SourceDescription> sourceDescriptions,
 		List<PlaceDescription> places, List<Merge> merges) {
 
 	static final String GEDCOMX = "http://gedcomx.org/";
@@ -60,6 +65,16 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 	Optional<Person> person(String id) {
 		return this.persons.stream().filter((person) -> id != null && id.equals(person.id())).findFirst();
+	}
+
+	Optional<Couple> couple(String id) {
+		return this.relationships.stream().filter((couple) -> id != null && id.equals(couple.id())).findFirst();
+	}
+
+	Optional<ChildAndParents> childAndParents(String id) {
+		return this.childAndParentsRelationships.stream()
+			.filter((family) -> id != null && id.equals(family.id()))
+			.findFirst();
 	}
 
 	Optional<SourceDescription> source() {
@@ -146,8 +161,25 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 	}
 
+	/**
+	 * What {@code id} is depends on the answer: in the change history it belongs to a state
+	 * of the relationship, and only {@code identifiers} refer to the relationship itself.
+	 */
+	record Identifiers(@JsonProperty(GEDCOMX + "Primary") List<String> primary) {
+
+		static String idOf(Identifiers identifiers, String id) {
+			return Optional.ofNullable(identifiers)
+				.map(Identifiers::primary)
+				.flatMap(GedcomxDocument::first)
+				.filter((address) -> address.contains("-relationships/"))
+				.map((address) -> address.substring(address.lastIndexOf('/') + 1))
+				.orElse(id);
+		}
+
+	}
+
 	record Couple(String id, String type, ResourceReference person1, ResourceReference person2, List<Fact> facts,
-			Attribution attribution) {
+			Identifiers identifiers, Attribution attribution) {
 
 		Couple {
 			facts = orEmpty(facts);
@@ -155,21 +187,40 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 		static Couple create(ResourceReference person1, ResourceReference person2, List<Fact> facts,
 				Attribution attribution) {
-			return new Couple(null, GEDCOMX + "Couple", person1, person2, facts, attribution);
+			return new Couple(null, GEDCOMX + "Couple", person1, person2, facts, null, attribution);
 		}
 
 		static Couple change(String id, Fact fact) {
-			return new Couple(id, null, null, null, List.of(fact), null);
+			return new Couple(id, null, null, null, List.of(fact), null, null);
+		}
+
+		String relationshipId() {
+			return Identifiers.idOf(this.identifiers, this.id);
+		}
+
+		/**
+		 * So the change history shows a relationship before it was created.
+		 */
+		boolean saysNothing() {
+			return this.person1== null && this.person2 == null && this.facts.isEmpty();
 		}
 
 	}
 
 	record ChildAndParents(String id, ResourceReference parent1, List<Fact> parent1Facts, ResourceReference parent2,
-			List<Fact> parent2Facts, ResourceReference child, Attribution attribution) {
+			List<Fact> parent2Facts, ResourceReference child, Identifiers identifiers, Attribution attribution) {
 
 		ChildAndParents {
 			parent1Facts = orEmpty(parent1Facts);
 			parent2Facts = orEmpty(parent2Facts);
+		}
+
+		String relationshipId() {
+			return Identifiers.idOf(this.identifiers, this.id);
+		}
+
+		boolean saysNothing() {
+			return this.parent1== null && this.parent2 == null && this.child == null;
 		}
 
 	}

@@ -26,7 +26,9 @@ class HistoryTools {
 	}
 
 	@McpTool(generateOutputSchema = true, name ="get_changes", title = "Get change history",
-			description = "Who changed a person, when and why, newest first, with what was there before and after.",
+			description = "Who changed a person, when and why, newest first, with what was there before and after: a "
+					+ "name, a fact, sex, a child with parents, a couple with its facts, or an attached source. A "
+					+ "source comes by id and tags only, without its title.",
 			annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true))
 	ChangesView getChanges(@McpToolParam(description = "Person id, e.g. KWCB-XXX", required = true) String personId,
 			@McpToolParam(description = "The next value of the previous answer, to read older changes",

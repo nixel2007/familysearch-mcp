@@ -56,13 +56,13 @@ record GedcomxFeed(Long results, List<Entry> entries, Links links) {
 	}
 
 	/**
-	 * Refers to the people in the entry's document who show the state before and after
-	 * the change.
+	 * Refers to the people or relationships in the entry's document that show the state
+	 * before and after the change.
 	 */
-	record ChangeInfo(String reason, ResourceReference original, ResourceReference removed,
+	record ChangeInfo(String operation, String reason, ResourceReference original, ResourceReference removed,
 			ResourceReference resulting) {
 
-		static final ChangeInfo UNKNOWN = new ChangeInfo(null, null, null, null);
+		static final ChangeInfo UNKNOWN = new ChangeInfo(null, null, null, null, null);
 
 		String beforeId() {
 			ResourceReference before = (this.original != null) ? this.original : this.removed;

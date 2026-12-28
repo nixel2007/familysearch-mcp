@@ -439,7 +439,7 @@ public class FamilySearchEditor {
 		}
 		ChildAndParents body = new ChildAndParents(null, parentReference(parent1Id),
 				parentFacts(parent1Id, parent1Type), parentReference(parent2Id), parentFacts(parent2Id, parent2Type),
-				reference(childId), attribution);
+				reference(childId), null, attribution);
 		Written written = this.http.write("linking parents of " + childId,
 				() -> this.api.createRelationship(bearer(token), GedcomxDocument.of(body)));
 		return new Result("Parents linked", written.id(), null);
