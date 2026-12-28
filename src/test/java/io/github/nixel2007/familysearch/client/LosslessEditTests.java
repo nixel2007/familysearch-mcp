@@ -135,6 +135,65 @@ class LosslessEditTests {
 			.isEqualTo("Name changed");
 	}
 
+	/**
+	 * The site has a Latin form of its own for every language.
+	 */
+	@Test
+	void latinFormOfAnotherLanguageIsNotTouched() {
+		String english = simple("en-Latn", "Testy", "Oldman");
+		read(simple("ru", "Тест", "Старый") + ", " + english + ", " + simple("ru-Latn", "Test", "Staryy"));
+		transliterate("Тест", "Новый", null, null, "Test", "Novyy");
+		String after = simple("ru", "Тест", "Новый") + ", " + english + ", " + simple("ru-Latn", "Test", "Novyy");
+		writeName(after);
+		read(after);
+
+		Result result = this.editor.saveName(TOKEN, ID, "n-1", new Name(null, "ru", null, "Новый", null), REASON);
+
+		assertThat(result.done()).contains("In Latin letters: Test Novyy (ru-Latn)").contains("Testy Oldman (en-Latn)");
+		assertThat(Answer.of(result).<String>read("$.before.name.surnameLatin")).isEqualTo("Staryy");
+	}
+
+	@Test
+	void correctedLanguageFindsTheLatinFormThatIsAlreadyThere() {
+		String latin = simple("ru-Latn", "Test", "Proverkin");
+		read(simple("en", "Тест", "Проверкин") + ", " + latin);
+		writeName(simple("ru", "Тест", "Проверкин") + ", " + latin.replace("Proverkin", "Proverkine"));
+		read(simple("ru", "Тест", "Проверкин") + ", " + latin.replace("Proverkin", "Proverkine"));
+
+		this.editor.saveName(TOKEN, ID, "n-1", new Name(null, "ru", null, null, null, "Proverkine", null), REASON);
+	}
+
+	@Test
+	void repeatedNameWithNewLatinFormSaysHowToSaveIt() {
+		read(simple("ru", "Тест", "Проверкин"));
+		read(simple("ru", "Тест", "Проверкин") + ", " + simple("ru-Latn", "Test", "Proverkin"));
+		Name withLatin = new Name("BirthName", "ru", "Тест", "Проверкин", "Test", "Proverkin", null);
+
+		Result notSaved = this.editor.saveName(TOKEN, ID, null, withLatin, REASON);
+		Result sameAsThere = this.editor.saveName(TOKEN, ID, null, withLatin, REASON);
+
+		assertThat(notSaved.id()).isEqualTo("n-1");
+		assertThat(notSaved.done()).contains("Nothing added").contains("nameId");
+		assertThat(sameAsThere.done()).isEqualTo("Nothing added, the same name is there already");
+	}
+
+	@Test
+	void tellsThatFamilySearchDidNotKeepTheLanguage() {
+		read(simple("ru", "Тест", "Проверкин"));
+		writeName(simple("sr", "Тест", "Проверкин"));
+		read(simple("ru", "Тест", "Проверкин"));
+
+		assertThat(this.editor.saveName(TOKEN, ID, "n-1", new Name(null, "sr", null, null, null), REASON).done())
+			.contains("did not keep")
+			.contains("(sr)");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "ru, ru-Latn", "ru-RU, ru-Latn", "und-Cyrl, und-Latn" })
+	void latinFormHasTheLanguageOfTheName(String language, String latin) {
+		assertThat(NameLanguage.inLatinLetters(language)).isEqualTo(latin);
+	}
+
 	@Test
 	void latinFormIsLeftAloneAndNamedWhenThereIsNothingToMakeItWith() {
 		read(simple("sr", "Тест", "Стари") + ", " + simple("sr-Latn", "Test", "Stari"));

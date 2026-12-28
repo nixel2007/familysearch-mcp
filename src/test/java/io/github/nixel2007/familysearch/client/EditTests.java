@@ -548,7 +548,7 @@ class EditTests {
 				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
 				""", withNoContent());
-		readCurrent();
+		read(PERSON, CURRENT.replace("\"ru\"", "\"sr\""));
 
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1", new Name(null, "sr", null, null, null),
 				REASON);

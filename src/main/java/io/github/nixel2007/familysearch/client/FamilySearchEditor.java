@@ -271,9 +271,15 @@ public class FamilySearchEditor {
 					Gedcomx.content(old));
 		}
 		GedcomxDocument.Name plain = newName(type, name, attribution);
-		List<String> same = ids(names, (found) -> Gedcomx.alreadySays(found, plain));
-		if (!same.isEmpty()) {
-			return new Result("Nothing added, the same name is there already", same.getFirst(), null);
+		Optional<GedcomxDocument.Name> same = names.stream()
+			.filter((found) -> Gedcomx.alreadySays(found, plain))
+			.findFirst();
+		if (same.isPresent()) {
+			boolean sameForms = plain.nameForms()
+				.stream()
+				.allMatch((form) -> same.get().nameForms().stream().anyMatch(form::saysSameAs));
+			return new Result("Nothing added, the same name is there already"
+					+ (sameForms ? "" : ". To save its Latin form, call again with its nameId"), same.get().id(), null);
 		}
 		GedcomxDocument.Name body = withLatinForm(token, plain);
 		Written written = changePerson(token, personId, GedcomxDocument.of(Person.change(personId, body)), subject);
@@ -306,7 +312,8 @@ public class FamilySearchEditor {
 		if (!sameText) {
 			requireName(main.part("Given"), main.part("Surname"));
 		}
-		NameForm oldLatin = old.latinForm().orElse(NameForm.EMPTY);
+		// The language may be what is being corrected
+		NameForm oldLatin = old.latinForm(main.lang()).or(old::latinForm).orElse(NameForm.EMPTY);
 		NameForm latin = changedLatinForm(token, oldLatin, main, sameText, change);
 		Stream<NameForm> others = old.otherForms().stream().map((form) -> (form == oldLatin) ? latin : form);
 		return withoutEmpty(Stream.of(Stream.of(main), others, Stream.of(latin).filter((form) -> oldLatin == NameForm.EMPTY))
@@ -379,8 +386,10 @@ public class FamilySearchEditor {
 			List<NameForm> kept = byId(readPerson(token, personId, "what was changed").names(), sent.id())
 				.map(GedcomxDocument.Name::nameForms)
 				.orElse(List.of());
-			String lost = described(
-					sent.nameForms().stream().filter((form) -> kept.stream().noneMatch(form::saysSameAs)));
+			String lost = described(sent.nameForms()
+				.stream()
+				.filter((form) -> kept.stream()
+					.noneMatch((found) -> found.saysSameAs(form) && NameLanguage.same(found.lang(), form.lang()))));
 			return lost.isEmpty() ? "" : ". But FamilySearch did not keep this as sent, look at the name again: " + lost;
 		}
 		catch (FamilySearchException ex) {
