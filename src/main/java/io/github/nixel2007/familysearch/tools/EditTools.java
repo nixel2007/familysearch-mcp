@@ -20,7 +20,7 @@ class EditTools {
 	private static final String KEEP = " When changing, omitted fields stay as they were and an empty string clears a field.";
 
 	private static final String LANGUAGE = "Language the name is written in, e.g. ru, uk, en, or ru-Latn for a Russian "
-			+ "name in Latin letters. FamilySearch reports a data problem when the letters do not fit it";
+			+ "name in Latin letters; und if it is unknown. FamilySearch reports a data problem when the letters do not fit it";
 
 	private static final String PERSON_ID = "Person id, e.g. KWCB-XXX";
 

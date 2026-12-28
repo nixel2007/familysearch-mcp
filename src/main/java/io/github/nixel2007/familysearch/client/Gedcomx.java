@@ -147,10 +147,17 @@ final class Gedcomx {
 
 	static boolean matches(Name found, Name sent) {
 		return Objects.equals(shortType(found.type()), shortType(sent.type()))
-				&& Objects.equals(found.language(), sent.language())
+				&& sameLanguage(found.language(), sent.language())
 				&& Objects.equals(found.fullText(), sent.fullText())
 				&& Objects.equals(found.part("Given"), sent.part("Given"))
 				&& Objects.equals(found.part("Surname"), sent.part("Surname"));
+	}
+
+	/**
+	 * The case of a language tag means nothing.
+	 */
+	private static boolean sameLanguage(String first, String second) {
+		return (first != null) ? first.equalsIgnoreCase(second) : second == null;
 	}
 
 	/**

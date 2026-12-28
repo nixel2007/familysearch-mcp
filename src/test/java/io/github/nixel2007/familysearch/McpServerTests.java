@@ -254,7 +254,9 @@ class McpServerTests {
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
 			create_person | {"given": "Иван", "sex": "Male", "living": true, "reason": "r"} | nameLanguage
+			create_person | {"nameLanguage": " ", "given": "Иван", "sex": "Male", "living": true, "reason": "r"} | nameLanguage
 			save_name | {"personId": "KWCB-XXX", "nameId": "n-1", "given": "Иван", "reason": "r"} | language
+			save_name | {"personId": "KWCB-XXX", "language": "", "given": "Иван", "reason": "r"} | language
 			""")
 	void nameIsRefusedWithoutItsLanguage(String tool, String arguments, String missing) throws Exception {
 		given(this.familySearch.currentUser(TOKEN)).willReturn("nixel2007");
@@ -265,7 +267,7 @@ class McpServerTests {
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.isError").value(true))
-			.andExpect(jsonPath("$.result.content[0].text").value(containsString("'" + missing + "'")));
+			.andExpect(jsonPath("$.result.content[0].text").value(containsString(missing)));
 
 		then(this.editor).shouldHaveNoInteractions();
 	}
