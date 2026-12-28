@@ -4,7 +4,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -27,6 +26,7 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.ChildAndParents;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Conclusion;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Couple;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Gender;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.NameForm;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Note;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Person;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
@@ -83,13 +83,18 @@ public class FamilySearchEditor {
 	 */
 	private static final int MATCH_CONFIDENCE = 3;
 
+	private static final GedcomxDocument.Name NO_NAME = new GedcomxDocument.Name(null, null, null, null);
+
 	private final FamilySearchHttp http;
 
 	private final FamilySearchApi api;
 
+	private final LatinForms latinForms;
+
 	public FamilySearchEditor(RestClient restClient) {
 		this.http = new FamilySearchHttp(restClient);
 		this.api = this.http.api();
+		this.latinForms = new LatinForms(this.http);
 	}
 
 	/**
@@ -135,30 +140,32 @@ public class FamilySearchEditor {
 	 */
 	public CreationView createPerson(String token, NewPerson person, boolean differentPerson, String reason) {
 		Attribution attribution = attribution(reason);
-		requireName(person.given(), person.surname());
+		requireLatinFormToMakeSense(person.nameLanguage(), person.givenLatin(), person.surnameLatin());
+		GedcomxDocument.Name name = newName(GEDCOMX + "BirthName", new Name(null, person.nameLanguage(),
+				person.given(), person.surname(), person.givenLatin(), person.surnameLatin(), true), null);
 		requireKnownPlace(token, person.birth());
 		requireKnownPlace(token, person.death());
 		List<GedcomxDocument.Fact> facts = new ArrayList<>();
 		if (person.birth() != null) {
-			facts.add(GedcomxDocument.Fact.of(null, GEDCOMX + "Birth", person.birth(), null));
+			facts.add(GedcomxDocument.Fact.of(GEDCOMX + "Birth", person.birth(), null));
 		}
 		if (person.death() != null) {
-			facts.add(GedcomxDocument.Fact.of(null, GEDCOMX + "Death", person.death(), null));
+			facts.add(GedcomxDocument.Fact.of(GEDCOMX + "Death", person.death(), null));
 		}
-		Name name = new Name(GEDCOMX + "BirthName", person.nameLanguage(), person.given(), person.surname(), true);
-		Person body = Person.create(person.living(), new Gender(null, sexType(person.sex()), null),
-				GedcomxDocument.Name.of(null, name, null), facts, attribution);
+		Gender gender = new Gender(null, sexType(person.sex()), null);
 		// Other people's living relatives are hidden, so there is nobody to compare with
 		if (!person.living() && !differentPerson) {
-			List<Duplicate> known = peopleLike(token, body);
+			List<Duplicate> known = peopleLike(token, Person.create(false, gender, name, facts, null));
 			if (!known.isEmpty()) {
 				return new CreationView("Nobody was created: the tree already has people like this. If one of them is "
 						+ "this person, use them. If none is, call again with differentPerson.", null, known);
 			}
 		}
+		GedcomxDocument.Name saved = withLatinForm(token, name);
+		Person body = Person.create(person.living(), gender, saved, facts, attribution);
 		Written written = this.http.write("creating a person",
 				() -> this.api.createPerson(bearer(token), GedcomxDocument.of(body)));
-		return new CreationView("Person created", written.id(), List.of());
+		return new CreationView("Person created" + aboutForms(NO_NAME, saved), written.id(), List.of());
 	}
 
 	private List<Duplicate> peopleLike(String token, Person person) {
@@ -196,40 +203,30 @@ public class FamilySearchEditor {
 			Function<GedcomxDocument.Fact, GedcomxDocument> document) {
 		Attribution attribution = attribution(reason);
 		String subject = "fact of " + owner.id();
-		Content before = null;
 		String type = (fact.type() != null) ? factType(fact.type()) : null;
-		Fact merged = fact;
 		if (factId != null) {
 			GedcomxDocument.Fact old = byId(owner.facts().apply(subject), factId)
 				.orElseThrow(() -> FamilySearchHttp.notFound("fact " + factId + " of " + owner.id()));
-			before = Gedcomx.content(old);
-			type = (type != null) ? type : old.type();
-			merged = merge(old, fact);
+			GedcomxDocument.Fact changed = requireContent(old.changed(type, fact, attribution));
+			owner.change().apply(subject, document.apply(changed));
+			return new Result("Fact changed", factId, Gedcomx.content(old));
 		}
 		if (type == null) {
 			throw new IllegalArgumentException("Give the fact type, such as Birth, Residence or a custom name.");
 		}
-		GedcomxDocument.Fact body = GedcomxDocument.Fact.of(factId, type, merged, attribution);
-		if (body.saysNothing()) {
-			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
-		}
-		if (factId == null) {
-			Optional<GedcomxDocument.Fact> same = owner.facts()
-				.apply(subject)
-				.stream()
-				.filter((found) -> Gedcomx.alreadySays(found, body))
-				.findFirst();
-			if (same.isPresent()) {
-				boolean linked = body.placeId() == null || body.placeId().equals(same.get().placeId());
-				return new Result("Nothing added, the same fact is there already"
-						+ (linked ? "" : ". To link its place, call again with its factId and placeId"),
-						same.get().id(), null);
-			}
+		GedcomxDocument.Fact body = requireContent(GedcomxDocument.Fact.of(type, fact, attribution));
+		Optional<GedcomxDocument.Fact> same = owner.facts()
+			.apply(subject)
+			.stream()
+			.filter((found) -> Gedcomx.alreadySays(found, body))
+			.findFirst();
+		if (same.isPresent()) {
+			boolean linked = body.placeId() == null || body.placeId().equals(same.get().placeId());
+			return new Result("Nothing added, the same fact is there already"
+					+ (linked ? "" : ". To link its place, call again with its factId and placeId"), same.get().id(),
+					null);
 		}
 		Written written = owner.change().apply(subject, document.apply(body));
-		if (factId != null) {
-			return new Result("Fact changed", factId, before);
-		}
 		String id = (written.id() != null) ? written.id()
 				: findAdded(() -> owner.facts().apply("what was added"), (found) -> Gedcomx.matches(found, body));
 		return new Result("Fact added", id, null);
@@ -260,47 +257,147 @@ public class FamilySearchEditor {
 	public Result saveName(String token, String personId, String nameId, Name name, String reason) {
 		Attribution attribution = attribution(reason);
 		requireId(personId);
+		requireLatinFormToMakeSense(name.language(), name.givenLatin(), name.surnameLatin());
 		String subject = "name of " + personId;
 		String type = nameType(name.type());
+		List<GedcomxDocument.Name> names = readPerson(token, personId, subject).names();
 		if (nameId != null) {
-			GedcomxDocument.Name old = byId(readPerson(token, personId, subject).names(), nameId)
+			GedcomxDocument.Name old = byId(names, nameId)
 				.orElseThrow(() -> FamilySearchHttp.notFound("name " + nameId + " of " + personId));
-			Name merged = new Name((type != null) ? type : old.type(), name.language(),
-					(name.given() != null) ? name.given() : old.part("Given"),
-					(name.surname() != null) ? name.surname() : old.part("Surname"),
-					(name.preferred() != null) ? name.preferred() : (Boolean) Boolean.TRUE.equals(old.preferred()));
-			requireName(merged.given(), merged.surname());
-			GedcomxDocument.Name body = GedcomxDocument.Name.of(nameId, merged, attribution).withOtherFormsOf(old);
+			List<NameForm> forms = changedForms(token, old, name);
+			GedcomxDocument.Name body = old.changed(type, name.preferred(), forms, attribution);
 			changePerson(token, personId, GedcomxDocument.of(Person.change(personId, body)), subject);
-			return new Result("Name changed" + aboutOtherForms(old, body), nameId, Gedcomx.content(old));
+			return new Result("Name changed" + aboutForms(old, body) + aboutLostForms(token, personId, body), nameId,
+					Gedcomx.content(old));
 		}
-		requireName(name.given(), name.surname());
-		GedcomxDocument.Name body = GedcomxDocument.Name.of(null,
-				new Name(type, name.language(), name.given(), name.surname(), name.preferred()), attribution);
-		List<String> same = ids(readPerson(token, personId, subject).names(),
-				(found) -> Gedcomx.alreadySays(found, body));
+		GedcomxDocument.Name plain = newName(type, name, attribution);
+		List<String> same = ids(names, (found) -> Gedcomx.alreadySays(found, plain));
 		if (!same.isEmpty()) {
 			return new Result("Nothing added, the same name is there already", same.getFirst(), null);
 		}
+		GedcomxDocument.Name body = withLatinForm(token, plain);
 		Written written = changePerson(token, personId, GedcomxDocument.of(Person.change(personId, body)), subject);
 		String id = (written.id() != null) ? written.id()
 				: findAdded(() -> readPerson(token, personId, "what was added").names(),
 						(found) -> Gedcomx.matches(found, body));
-		return new Result("Name added", id, null);
+		return new Result("Name added" + aboutForms(NO_NAME, body), id, null);
+	}
+
+	private static GedcomxDocument.Name newName(String type, Name name, Attribution attribution) {
+		requireName(name.given(), name.surname());
+		NameForm main = NameForm.of(name.language(), name.given(), name.surname());
+		NameForm latin = hasLatinForm(name)
+				? NameForm.of(NameLanguage.inLatinLetters(name.language()), name.givenLatin(), name.surnameLatin())
+				: NameForm.EMPTY;
+		return new GedcomxDocument.Name(type, name.preferred(), withoutEmpty(Stream.of(main, latin)), attribution);
+	}
+
+	private GedcomxDocument.Name withLatinForm(String token, GedcomxDocument.Name name) {
+		if (name.latinForm().isPresent() || !LatinForms.isPossible(name.language())) {
+			return name;
+		}
+		NameForm latin = this.latinForms.of(token, name.mainForm()).orElse(NameForm.EMPTY);
+		return name.withForms(withoutEmpty(Stream.of(name.mainForm(), latin)));
+	}
+
+	private List<NameForm> changedForms(String token, GedcomxDocument.Name old, Name change) {
+		NameForm main = old.mainForm().changed(change.language(), change.given(), change.surname());
+		boolean sameText = main.saysSameAs(old.mainForm());
+		if (!sameText) {
+			requireName(main.part("Given"), main.part("Surname"));
+		}
+		NameForm oldLatin = old.latinForm().orElse(NameForm.EMPTY);
+		NameForm latin = changedLatinForm(token, oldLatin, main, sameText, change);
+		Stream<NameForm> others = old.otherForms().stream().map((form) -> (form == oldLatin) ? latin : form);
+		return withoutEmpty(Stream.of(Stream.of(main), others, Stream.of(latin).filter((form) -> oldLatin == NameForm.EMPTY))
+			.flatMap(Function.identity()));
+	}
+
+	private NameForm changedLatinForm(String token, NameForm old, NameForm main, boolean sameText, Name change) {
+		if (NameLanguage.usesLatinLetters(main.lang())) {
+			return old;
+		}
+		String language = NameLanguage.inLatinLetters(main.lang());
+		if (hasLatinForm(change)) {
+			return old.changed(language, change.givenLatin(), change.surnameLatin());
+		}
+		Optional<NameForm> made = (!sameText && LatinForms.isPossible(main.lang())) ? this.latinForms.of(token, main)
+				: Optional.empty();
+		if (made.isEmpty()) {
+			return old.changed(language, null, null);
+		}
+		if (old == NameForm.EMPTY) {
+			return made.get();
+		}
+		// Whoever wrote the rest in Latin letters may have had a reason for the spelling
+		return old.changed(language, (change.given() != null) ? textOf(made.get().part("Given")) : null,
+				(change.surname() != null) ? textOf(made.get().part("Surname")) : null);
+	}
+
+	private static String textOf(String part) {
+		return (part != null) ? part : "";
+	}
+
+	private static boolean hasLatinForm(Name name) {
+		return name.givenLatin() != null || name.surnameLatin() != null;
+	}
+
+	private static List<NameForm> withoutEmpty(Stream<NameForm> forms) {
+		return forms.filter((form) -> StringUtils.hasText(form.fullText())).toList();
 	}
 
 	/**
-	 * After a change of the text the other forms may no longer agree with it.
+	 * What became of the forms in other languages or letters after the text has changed.
 	 */
-	private static String aboutOtherForms(GedcomxDocument.Name old, GedcomxDocument.Name changed) {
-		if (old.otherForms().isEmpty() || Objects.equals(old.fullText(), changed.fullText())) {
+	private static String aboutForms(GedcomxDocument.Name old, GedcomxDocument.Name saved) {
+		if (saved.mainForm().saysSameAs(old.mainForm())) {
 			return "";
 		}
-		return ". The forms in other languages or letters stay as they were, check them on the site: "
-				+ old.otherForms()
-					.stream()
-					.map((form) -> form.fullText() + ((form.lang() != null) ? " (" + form.lang() + ")" : ""))
-					.collect(Collectors.joining(", "));
+		StringBuilder about = new StringBuilder();
+		Predicate<NameForm> isOld = (form) -> old.otherForms().stream().anyMatch(form::saysSameAs);
+		saved.latinForm()
+			.filter(isOld.negate())
+			.ifPresent((latin) -> about.append(". In Latin letters: ").append(latin.described()));
+		if (saved.latinForm().isEmpty() && LatinForms.isPossible(saved.language())) {
+			about.append(". It has no Latin form, the site could not make one. If it needs one, give givenLatin and "
+					+ "surnameLatin");
+		}
+		String unchanged = described(saved.otherForms().stream().filter(isOld));
+		if (!unchanged.isEmpty()) {
+			about.append(". These forms are as before: ")
+				.append(unchanged)
+				.append(". If the Latin one no longer agrees, give givenLatin and surnameLatin");
+		}
+		return about.toString();
+	}
+
+	/**
+	 * The edit itself has gone through by now, so failing to check it is not an error.
+	 */
+	private String aboutLostForms(String token, String personId, GedcomxDocument.Name sent) {
+		try {
+			List<NameForm> kept = byId(readPerson(token, personId, "what was changed").names(), sent.id())
+				.map(GedcomxDocument.Name::nameForms)
+				.orElse(List.of());
+			String lost = described(
+					sent.nameForms().stream().filter((form) -> kept.stream().noneMatch(form::saysSameAs)));
+			return lost.isEmpty() ? "" : ". But FamilySearch did not keep this as sent, look at the name again: " + lost;
+		}
+		catch (FamilySearchException ex) {
+			return "";
+		}
+	}
+
+	private static String described(Stream<NameForm> forms) {
+		return forms.map(NameForm::described).collect(Collectors.joining(", "));
+	}
+
+	private static void requireLatinFormToMakeSense(String language, String givenLatin, String surnameLatin) {
+		if ((StringUtils.hasText(givenLatin) || StringUtils.hasText(surnameLatin))
+				&& NameLanguage.usesLatinLetters(language)) {
+			throw new IllegalArgumentException("A name in the language " + language + " is in Latin letters already. "
+					+ "givenLatin and surnameLatin are for names in other letters.");
+		}
 	}
 
 	public Result setSex(String token, String personId, String sex, String reason) {
@@ -343,7 +440,7 @@ public class FamilySearchEditor {
 		Attribution attribution = attribution(reason);
 		requireKnownPlace(token, marriage);
 		List<GedcomxDocument.Fact> facts = (marriage != null)
-				? List.of(GedcomxDocument.Fact.of(null, GEDCOMX + "Marriage", marriage, null)) : List.of();
+				? List.of(GedcomxDocument.Fact.of(GEDCOMX + "Marriage", marriage, null)) : List.of();
 		Couple body = Couple.create(reference(person1Id), reference(person2Id), facts, attribution);
 		Written written = this.http.write("linking spouses " + person1Id + " and " + person2Id,
 				() -> this.api.createRelationship(bearer(token), GedcomxDocument.of(body)));
@@ -516,20 +613,11 @@ public class FamilySearchEditor {
 		return new Result("Note deleted", noteId, before);
 	}
 
-	private static Fact merge(GedcomxDocument.Fact old, Fact change) {
-		String date = (change.date() != null) ? change.date() : old.originalDate();
-		String formal = change.dateFormal();
-		if (formal == null && change.date() == null) {
-			// The date is unchanged, so its formal form still holds
-			formal = old.formalDate();
+	private static GedcomxDocument.Fact requireContent(GedcomxDocument.Fact fact) {
+		if (fact.saysNothing()) {
+			throw new IllegalArgumentException("A fact needs a date, a place or a value.");
 		}
-		String place = (change.place() != null) ? change.place() : old.originalPlace();
-		String placeId = change.placeId();
-		if (placeId == null && Objects.equals(place, old.originalPlace())) {
-			// FamilySearch drops the link when a changed fact comes without it
-			placeId = old.placeId();
-		}
-		return new Fact(null, date, formal, place, placeId, (change.value() != null) ? change.value() : old.value());
+		return fact;
 	}
 
 	/**

@@ -92,6 +92,7 @@ class EditTests {
 
 	@Test
 	void createsPerson() {
+		expectNoTransliteration();
 		write(HttpMethod.POST, API + "/tree/persons", """
 				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
 				  "attribution": {"changeMessage": "Проверка сервера"},
@@ -170,7 +171,14 @@ class EditTests {
 			.andExpect(method(HttpMethod.POST));
 	}
 
+	private void expectNoTransliteration() {
+		this.familySearch
+			.expect(requestTo("https://www.familysearch.org/service/tree/tree-data/authorities/transliteration"))
+			.andRespond(withStatus(HttpStatus.BAD_REQUEST));
+	}
+
 	private void expectCreation() {
+		expectNoTransliteration();
 		this.familySearch.expect(requestTo(API + "/tree/persons"))
 			.andExpect(method(HttpMethod.POST))
 			.andRespond(created("X-Entity-Id", "TEST-AAA"));
@@ -209,6 +217,7 @@ class EditTests {
 	void repeatedNameIsNotAddedTwice() {
 		readCurrent();
 		readCurrent();
+		expectNoTransliteration();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/BirthName", "preferred": false,
 				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
@@ -295,6 +304,7 @@ class EditTests {
 	@Test
 	void addsNameAndFindsItsId() {
 		readCurrent();
+		expectNoTransliteration();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"type": "http://gedcomx.org/MarriedName",
 				  "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [{"lang": "ru", "fullText": "Проба",
@@ -366,7 +376,8 @@ class EditTests {
 		read(PERSON, LINKED);
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "facts": [{"id": "f-1", "type": "http://gedcomx.org/Birth",
-				  "date": {"original": "1901"}, "place": {"original": "Тула", "description": "#77"},
+				  "date": {"original": "1901"}, "place": {"original": "Тула", "description": "#77",
+				    "normalized": [{"lang": "en", "value": "Tula, Russia"}]},
 				  "attribution": {"changeMessage": "Проверка сервера"}}]}]}
 				""", withNoContent());
 
@@ -428,6 +439,7 @@ class EditTests {
 	@Test
 	void linksPlacesWhenCreatingPersonAndCouple() {
 		read(API + "/places/description/77", KNOWN_PLACE);
+		expectNoTransliteration();
 		write(HttpMethod.POST, API + "/tree/persons", """
 				{"persons": [{"living": true, "gender": {"type": "http://gedcomx.org/Male"},
 				  "attribution": {"changeMessage": "Проверка сервера"},
@@ -488,6 +500,7 @@ class EditTests {
 	@Test
 	void changesNameKeepingItsOtherPart() {
 		readCurrent();
+		expectNoTransliteration();
 		write(HttpMethod.POST, PERSON, """
 				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
 				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
@@ -495,6 +508,7 @@ class EditTests {
 				     {"type": "http://gedcomx.org/Given", "value": "Тест Иванович"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
 				""", withNoContent());
+		this.familySearch.expect(requestTo(PERSON)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
 				new Name(null, "ru", "Тест Иванович", null, null), REASON);
@@ -503,26 +517,25 @@ class EditTests {
 	}
 
 	@Test
-	void changedNameKeepsItsLatinFormAndTellsAboutIt() {
-		read(PERSON, """
+	void changedNameKeepsItsOtherFormsAndTellsAboutThem() {
+		String forms = """
 				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
-				  "preferred": true, "nameForms": [
-				    {"lang": "ru", "fullText": "Тест", "parts": [{"type": "http://gedcomx.org/Given", "value": "Тест"}]},
-				    {"lang": "ru-Latn", "fullText": "Test", "parts": [
+				  "preferred": true, %s "nameForms": [
+				    {"lang": "sr", "fullText": "%2$s", "parts": [
+				     {"type": "http://gedcomx.org/Given", "value": "%2$s"}]},
+				    {"lang": "sr-Latn", "fullText": "Test", "parts": [
 				     {"type": "http://gedcomx.org/Given", "value": "Test"}]}, {"fullText": "Teste"}]}]}]}
-				""");
-		write(HttpMethod.POST, PERSON, """
-				{"persons": [{"id": "TEST-AAA", "names": [{"id": "n-1", "type": "http://gedcomx.org/BirthName",
-				  "preferred": true, "attribution": {"changeMessage": "Проверка сервера"}, "nameForms": [
-				    {"lang": "ru", "fullText": "Проба", "parts": [{"type": "http://gedcomx.org/Given", "value": "Проба"}]},
-				    {"lang": "ru-Latn", "fullText": "Test", "parts": [
-				     {"type": "http://gedcomx.org/Given", "value": "Test"}]}, {"fullText": "Teste"}]}]}]}
-				""", withNoContent());
+				""".replace("%s", "%1$s");
+		read(PERSON, forms.formatted("", "Тест"));
+		write(HttpMethod.POST, PERSON,
+				forms.formatted("\"attribution\": {\"changeMessage\": \"Проверка сервера\"},", "Проба"),
+				withNoContent());
+		read(PERSON, forms.formatted("", "Проба"));
 
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1",
-				new Name(null, "ru", "Проба", null, null), REASON);
+				new Name(null, "sr", "Проба", null, null), REASON);
 
-		assertThat(result.done()).startsWith("Name changed").endsWith("Test (ru-Latn), Teste");
+		assertThat(result.done()).startsWith("Name changed").contains("Test (sr-Latn), Teste.");
 	}
 
 	@Test
@@ -535,6 +548,7 @@ class EditTests {
 				     {"type": "http://gedcomx.org/Given", "value": "Тест"},
 				     {"type": "http://gedcomx.org/Surname", "value": "Проверкин"}]}]}]}]}
 				""", withNoContent());
+		readCurrent();
 
 		Result result = this.editor.saveName("token-1", "TEST-AAA", "n-1", new Name(null, "sr", null, null, null),
 				REASON);

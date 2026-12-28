@@ -2,7 +2,6 @@ package io.github.nixel2007.familysearch.client;
 
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.ibm.icu.text.Transliterator;
@@ -40,25 +39,27 @@ record MatchExample(String description, List<MainSource> sourceDescriptions, Lis
 	}
 
 	/**
-	 * FamilySearch finds nobody by a Russian name alone, so it gets a Latin form too. The
-	 * form is only for the search and never gets into the tree.
+	 * FamilySearch finds nobody by a Russian name alone, so it gets a Latin form too, if
+	 * the caller has not given one. This form is only for the search and never gets into
+	 * the tree.
 	 */
 	private static Name withLatinForm(Name name) {
-		List<NameForm> forms = name.nameForms()
+		if (name.latinForm().isPresent()) {
+			return name;
+		}
+		return name.withForms(name.nameForms()
 			.stream()
 			.flatMap((form) -> CYRILLIC.matcher(form.fullText()).find() ? Stream.of(form, latin(form))
 					: Stream.of(form))
-			.toList();
-		return new Name(name.id(), name.type(), name.preferred(), forms, name.attribution());
+			.toList());
 	}
 
 	private static NameForm latin(NameForm form) {
 		List<NamePart> parts = form.parts()
 			.stream()
-			.map((part) -> new NamePart(part.type(), LATIN.transliterate(part.value())))
+			.map((part) -> part.withValue(LATIN.transliterate(part.value())))
 			.toList();
-		String fullText = parts.stream().map(NamePart::value).collect(Collectors.joining(" "));
-		return new NameForm(null, fullText, parts);
+		return NameForm.of(null, parts);
 	}
 
 	record MainSource(String id, String about) {

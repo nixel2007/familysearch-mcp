@@ -2,16 +2,20 @@ package io.github.nixel2007.familysearch.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+
 import org.springframework.util.StringUtils;
 
 /**
- * A GEDCOM X document, as FamilySearch sends and takes it. Only the fields this server
- * uses are here. Missing lists are read as empty ones, and empty fields are not written,
- * so an edit only mentions what it changes.
+ * A GEDCOM X document, as FamilySearch sends and takes it. Missing lists are read as
+ * empty ones, and empty fields are not written.
  */
 record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 		List<ChildAndParents> childAndParentsRelationships, List<SourceDescription> sourceDescriptions,
@@ -219,54 +223,57 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	record Gender(String id, String type, Attribution attribution) {
 	}
 
-	record Name(String id, String type, Boolean preferred, List<NameForm> nameForms, Attribution attribution)
-			implements Conclusion {
+	/**
+	 * FamilySearch replaces a changed name or fact as a whole. {@code other} keeps the
+	 * fields this server does not know, here and below, so that an edit returns them.
+	 */
+	record Name(String id, String type, Boolean preferred, List<NameForm> nameForms, Attribution attribution,
+			@JsonAnySetter @JsonAnyGetter Map<String, Object> other) implements Conclusion {
 
 		Name {
 			nameForms = orEmpty(nameForms);
 		}
 
-		static Name of(String id, EditView.Name name, Attribution attribution) {
-			List<NamePart> parts = new ArrayList<>();
-			if (StringUtils.hasText(name.given())) {
-				parts.add(new NamePart(GEDCOMX + "Given", name.given()));
-			}
-			if (StringUtils.hasText(name.surname())) {
-				parts.add(new NamePart(GEDCOMX + "Surname", name.surname()));
-			}
-			String fullText = parts.stream().map(NamePart::value).collect(Collectors.joining(" "));
-			NameForm form = new NameForm(textOrNull(name.language()), fullText, parts);
-			return new Name(id, textOrNull(name.type()), name.preferred(), List.of(form), attribution);
+		Name(String type, Boolean preferred, List<NameForm> nameForms, Attribution attribution) {
+			this(null, textOrNull(type), preferred, nameForms, attribution, null);
+		}
+
+		Name withForms(List<NameForm> forms) {
+			return new Name(this.id, this.type, this.preferred, forms, this.attribution, this.other);
 		}
 
 		/**
-		 * The same name with what it had in other languages or letters: FamilySearch
-		 * erases the forms an edit does not mention.
+		 * @param type the new type, or {@code null} to leave the old one
+		 * @param preferred likewise
 		 */
-		Name withOtherFormsOf(Name old) {
-			return new Name(this.id, this.type, this.preferred,
-					Stream.concat(this.nameForms.stream(), old.otherForms().stream()).toList(), this.attribution);
+		Name changed(String type, Boolean preferred, List<NameForm> forms, Attribution attribution) {
+			return new Name(this.id, (type != null) ? type : this.type,
+					(preferred != null) ? preferred : (Boolean) Boolean.TRUE.equals(this.preferred), forms, attribution,
+					this.other);
 		}
 
-		String language() {
-			return first(this.nameForms).map(NameForm::lang).orElse(null);
+		NameForm mainForm() {
+			return first(this.nameForms).orElse(NameForm.EMPTY);
 		}
 
 		List<NameForm> otherForms() {
 			return this.nameForms.stream().skip(1).toList();
 		}
 
+		Optional<NameForm> latinForm() {
+			return otherForms().stream().filter((form) -> NameLanguage.isLatinForm(form.lang())).findFirst();
+		}
+
+		String language() {
+			return mainForm().lang();
+		}
+
 		String fullText() {
-			return first(this.nameForms).map(NameForm::fullText).orElse(null);
+			return mainForm().fullText();
 		}
 
 		String part(String type) {
-			return first(this.nameForms).stream()
-				.flatMap((form) -> form.parts().stream())
-				.filter((part) -> (GEDCOMX + type).equals(part.type()))
-				.map(NamePart::value)
-				.findFirst()
-				.orElse(null);
+			return mainForm().part(type);
 		}
 
 	}
@@ -275,27 +282,130 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	 * A name in one language and one kind of letters, such as {@code ru} or
 	 * {@code ru-Latn}.
 	 */
-	record NameForm(String lang, String fullText, List<NamePart> parts) {
+	record NameForm(String lang, String fullText, List<NamePart> parts,
+			@JsonAnySetter @JsonAnyGetter Map<String, Object> other) {
+
+		static final NameForm EMPTY = new NameForm(null, null, null, null);
+
+		private static final List<String> ORDER = List.of("Prefix", "Given", "Surname", "Suffix");
 
 		NameForm {
 			parts = orEmpty(parts);
 		}
 
+		static NameForm of(String lang, List<NamePart> parts) {
+			return new NameForm(lang, text(parts), parts, null);
+		}
+
+		static NameForm of(String lang, String given, String surname) {
+			return EMPTY.changed(lang, given, surname);
+		}
+
+		/**
+		 * The same form with another language, given name or surname and everything else as
+		 * it was, a title and a suffix included.
+		 * @param given the new text, {@code null} to leave the old one, empty to remove it
+		 * @param surname likewise
+		 */
+		NameForm changed(String lang, String given, String surname) {
+			List<NamePart> changed = with(with(this.parts, "Given", given), "Surname", surname);
+			return new NameForm(textOrNull(lang), changed.equals(this.parts) ? this.fullText : text(changed), changed,
+					this.other);
+		}
+
+		private static List<NamePart> with(List<NamePart> parts, String type, String value) {
+			if (value == null) {
+				return parts;
+			}
+			List<NamePart> changed = new ArrayList<>(parts);
+			Optional<NamePart> old = parts.stream().filter((part) -> part.is(type)).findFirst();
+			if (old.isPresent()) {
+				int index = parts.indexOf(old.get());
+				changed.remove(index);
+				if (StringUtils.hasText(value)) {
+					changed.add(index, old.get().withValue(value));
+				}
+			}
+			else if (StringUtils.hasText(value)) {
+				List<String> before = ORDER.subList(0, ORDER.indexOf(type));
+				changed.add((int) parts.stream().filter((part) -> before.stream().anyMatch(part::is)).count(),
+						new NamePart(GEDCOMX + type, value, null));
+			}
+			return changed;
+		}
+
+		private static String text(List<NamePart> parts) {
+			return parts.stream().map(NamePart::value).collect(Collectors.joining(" "));
+		}
+
+		String part(String type) {
+			return this.parts.stream().filter((part) -> part.is(type)).map(NamePart::value).findFirst().orElse(null);
+		}
+
+		/**
+		 * For people: the text and, if known, the language.
+		 */
+		String described() {
+			return this.fullText + ((this.lang != null) ? " (" + this.lang + ")" : "");
+		}
+
+		boolean saysSameAs(NameForm that) {
+			return Objects.equals(values(), that.values()) && Objects.equals(this.fullText, that.fullText);
+		}
+
+		private List<String> values() {
+			return this.parts.stream().map((part) -> part.type() + " " + part.value()).toList();
+		}
+
 	}
 
-	record NamePart(String type, String value) {
+	record NamePart(String type, String value, @JsonAnySetter @JsonAnyGetter Map<String, Object> other) {
+
+		boolean is(String type) {
+			return (GEDCOMX + type).equals(this.type);
+		}
+
+		NamePart withValue(String value) {
+			return new NamePart(this.type, value, this.other);
+		}
+
 	}
 
-	record Fact(String id, String type, Date date, Place place, String value, Attribution attribution)
-			implements Conclusion {
+	record Fact(String id, String type, Date date, Place place, String value, Attribution attribution,
+			@JsonAnySetter @JsonAnyGetter Map<String, Object> other) implements Conclusion {
 
-		static Fact of(String id, String type, EditView.Fact fact, Attribution attribution) {
-			return new Fact(id, type, Date.of(fact.date(), fact.dateFormal()), Place.of(fact.place(), fact.placeId()),
-					textOrNull(fact.value()), attribution);
+		static Fact of(String type, EditView.Fact fact, Attribution attribution) {
+			return new Fact(null, type, Date.of(fact.date(), fact.dateFormal()),
+					Place.of(fact.place(), fact.placeId()), textOrNull(fact.value()), attribution, null);
 		}
 
 		static Fact ofType(String type) {
-			return new Fact(null, type, null, null, null, null);
+			return new Fact(null, type, null, null, null, null, null);
+		}
+
+		/**
+		 * The same fact with what the change mentions; {@code null} in it leaves a field as
+		 * it was.
+		 * @param type the new type, or {@code null} to leave the old one
+		 */
+		Fact changed(String type, EditView.Fact change, Attribution attribution) {
+			return new Fact(this.id, (type != null) ? type : this.type, changedDate(change), changedPlace(change),
+					(change.value() != null) ? textOrNull(change.value()) : this.value, attribution, this.other);
+		}
+
+		private Date changedDate(EditView.Fact change) {
+			if (change.date() == null && change.dateFormal() == null) {
+				return this.date;
+			}
+			return Date.of((change.date() != null) ? change.date() : originalDate(), change.dateFormal());
+		}
+
+		private Place changedPlace(EditView.Fact change) {
+			boolean sameText = change.place() == null || change.place().equals(originalPlace());
+			if (sameText && change.placeId() == null) {
+				return this.place;
+			}
+			return Place.of(sameText ? originalPlace() : change.place(), change.placeId());
 		}
 
 		boolean saysNothing() {
@@ -325,13 +435,13 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 	}
 
-	record Date(String original, String formal) {
+	record Date(String original, String formal, @JsonAnySetter @JsonAnyGetter Map<String, Object> other) {
 
 		static Date of(String original, String formal) {
 			if (!StringUtils.hasText(original) && !StringUtils.hasText(formal)) {
 				return null;
 			}
-			return new Date(textOrNull(original), textOrNull(formal));
+			return new Date(textOrNull(original), textOrNull(formal), null);
 		}
 
 	}
@@ -340,7 +450,8 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	 * {@code description} is a hash and the id of a place in the directory. FamilySearch
 	 * itself fills {@code normalized} with the name of that place.
 	 */
-	record Place(String original, String description, List<TextValue> normalized) {
+	record Place(String original, String description, List<TextValue> normalized,
+			@JsonAnySetter @JsonAnyGetter Map<String, Object> other) {
 
 		Place {
 			normalized = orEmpty(normalized);
@@ -348,7 +459,7 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 
 		static Place of(String original, String id) {
 			if (StringUtils.hasText(original)) {
-				return new Place(original, StringUtils.hasText(id) ? "#" + id : null, null);
+				return new Place(original, StringUtils.hasText(id) ? "#" + id : null, null, null);
 			}
 			if (StringUtils.hasText(id)) {
 				throw new IllegalArgumentException("Together with placeId give place, the text from the source.");
@@ -378,10 +489,10 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 	record Note(String id, String subject, String text, Attribution attribution) {
 	}
 
-	record TextValue(String value) {
+	record TextValue(String lang, String value) {
 
 		static List<TextValue> listOf(String value) {
-			return StringUtils.hasText(value) ? List.of(new TextValue(value)) : null;
+			return StringUtils.hasText(value) ? List.of(new TextValue(null, value)) : null;
 		}
 
 	}

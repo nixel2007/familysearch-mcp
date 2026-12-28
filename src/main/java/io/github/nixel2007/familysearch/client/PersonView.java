@@ -14,11 +14,19 @@ public record PersonView(String id, @Nullable String name, @Nullable String gend
 		@Nullable String lifespan, List<NameView> names, List<FactView> facts, String url) {
 
 	/**
-	 * A name. The {@code id} is needed to change or delete it later.
+	 * A name. The {@code id} is needed to change or delete it later. {@code givenLatin}
+	 * and {@code surnameLatin} are there if the name is also written in Latin letters.
 	 */
 	@JsonInclude(Include.NON_NULL)
 	public record NameView(@Nullable String id, @Nullable String type, @Nullable String language,
-			@Nullable String given, @Nullable String surname, @Nullable String fullText, boolean preferred) {
+			@Nullable String given, @Nullable String surname, @Nullable String givenLatin,
+			@Nullable String surnameLatin, @Nullable String fullText, boolean preferred) {
+
+		NameView(String id, String type, String language, String given, String surname, String fullText,
+				boolean preferred) {
+			this(id, type, language, given, surname, null, null, fullText, preferred);
+		}
+
 	}
 
 	/**
