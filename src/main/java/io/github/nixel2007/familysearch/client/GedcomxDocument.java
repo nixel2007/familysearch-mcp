@@ -261,7 +261,13 @@ record GedcomxDocument(List<Person> persons, List<Couple> relationships,
 		}
 
 		Optional<NameForm> latinForm() {
-			return otherForms().stream().filter((form) -> NameLanguage.isLatinForm(form.lang())).findFirst();
+			return latinForm(language());
+		}
+
+		Optional<NameForm> latinForm(String language) {
+			return otherForms().stream()
+				.filter((form) -> NameLanguage.isLatinFormOf(form.lang(), language))
+				.findFirst();
 		}
 
 		String language() {

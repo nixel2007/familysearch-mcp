@@ -12,11 +12,27 @@ final class NameLanguage {
 
 	private static final String LATIN = "Latn";
 
+	private static final String UNKNOWN = "und";
+
 	private NameLanguage() {
 	}
 
-	static boolean isLatinForm(String tag) {
-		return tag != null && tag.toLowerCase(Locale.ROOT).endsWith("-latn");
+	/**
+	 * Whether the first tag is of the Latin form of a name in the second language.
+	 */
+	static boolean isLatinFormOf(String tag, String language) {
+		return tag != null && tag.toLowerCase(Locale.ROOT).endsWith("-latn") && code(tag).equals(code(language));
+	}
+
+	/**
+	 * The case of a tag means nothing, and no language is the same as an unknown one.
+	 */
+	static boolean same(String first, String second) {
+		return normalized(first).equals(normalized(second));
+	}
+
+	private static String normalized(String tag) {
+		return (tag != null) ? tag.toLowerCase(Locale.ROOT) : UNKNOWN;
 	}
 
 	/**
@@ -34,7 +50,8 @@ final class NameLanguage {
 	 * The language alone, without a script or a country.
 	 */
 	static String code(String tag) {
-		return ULocale.forLanguageTag(tag).getLanguage();
+		String code = (tag != null) ? ULocale.forLanguageTag(tag).getLanguage() : "";
+		return code.isEmpty() ? UNKNOWN : code;
 	}
 
 }
