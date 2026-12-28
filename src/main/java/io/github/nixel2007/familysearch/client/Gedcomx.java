@@ -18,6 +18,7 @@ import io.github.nixel2007.familysearch.client.AttachmentsView.MemoryView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.NoteView;
 import io.github.nixel2007.familysearch.client.AttachmentsView.SourceView;
 import io.github.nixel2007.familysearch.client.ChangesView.Change;
+import io.github.nixel2007.familysearch.client.ChangesView.State;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ChildAndParents;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Conclusion;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.Couple;
@@ -29,6 +30,7 @@ import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDescription;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.PlaceDisplay;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.ResourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceDescription;
+import io.github.nixel2007.familysearch.client.GedcomxDocument.SourceReference;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.ChangeInfo;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Contributor;
 import io.github.nixel2007.familysearch.client.GedcomxFeed.Entry;
@@ -38,6 +40,7 @@ import io.github.nixel2007.familysearch.client.MatchesView.Duplicate;
 import io.github.nixel2007.familysearch.client.MatchesView.RecordHint;
 import io.github.nixel2007.familysearch.client.PersonView.FactView;
 import io.github.nixel2007.familysearch.client.PersonView.NameView;
+import io.github.nixel2007.familysearch.client.RelativesView.CoupleView;
 import io.github.nixel2007.familysearch.client.RelativesView.ParentsView;
 import io.github.nixel2007.familysearch.client.RelativesView.RelativeView;
 import io.github.nixel2007.familysearch.client.RelativesView.SpouseView;
@@ -70,18 +73,12 @@ final class Gedcomx {
 	}
 
 	static RelativesView relatives(String personId, GedcomxDocument document) {
-		Map<String, RelativeView> people = document.persons()
-			.stream()
-			.filter((person) -> person.id() != null)
-			.map(Gedcomx::relative)
-			.collect(Collectors.toMap(RelativeView::id, Function.identity(), (first, second) -> second));
+		Map<String, RelativeView> people = people(document);
 		List<ParentsView> parents = new ArrayList<>();
 		List<ParentsView> children = new ArrayList<>();
 		List<ParentsView> others = new ArrayList<>();
 		for (ChildAndParents link : document.childAndParentsRelationships()) {
-			ParentsView view = new ParentsView(link.id(), relative(people, link.child()),
-					relative(people, link.parent1()), parentType(link.parent1Facts()),
-					relative(people, link.parent2()), parentType(link.parent2Facts()));
+			ParentsView view = parents(people, link);
 			if (refersTo(link.child(), personId)) {
 				parents.add(view);
 			}
@@ -109,6 +106,20 @@ final class Gedcomx {
 				.stream())
 			.toList();
 		return new RelativesView(personId, parents, spouses, children, siblings);
+	}
+
+	private static Map<String, RelativeView> people(GedcomxDocument document) {
+		return document.persons()
+			.stream()
+			.filter((person) -> person.id() != null)
+			.map(Gedcomx::relative)
+			.collect(Collectors.toMap(RelativeView::id, Function.identity(), (first, second) -> second));
+	}
+
+	private static ParentsView parents(Map<String, RelativeView> people, ChildAndParents family) {
+		return new ParentsView(family.relationshipId(), relative(people, family.child()),
+				relative(people, family.parent1()), parentType(family.parent1Facts()),
+				relative(people, family.parent2()), parentType(family.parent2Facts()));
 	}
 
 	private static Optional<ResourceReference> spouse(Couple couple, String personId) {
@@ -178,19 +189,20 @@ final class Gedcomx {
 		return document.person()
 			.stream()
 			.flatMap((person) -> person.sources().stream())
-			.map((reference) -> {
-				Optional<SourceDescription> source = document.source(reference.descriptionId());
-				return new SourceView(reference.id(), reference.descriptionId(),
-						source.map(SourceDescription::title).orElse(null),
-						source.map(SourceDescription::about).orElse(null), source.map(Gedcomx::citation).orElse(null),
-						source.map(SourceDescription::note).orElse(null),
-						reference.tags()
-							.stream()
-							.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
-							.filter(Objects::nonNull)
-							.toList());
-			})
+			.map((reference) -> attached(reference, document))
 			.toList();
+	}
+
+	private static SourceView attached(SourceReference reference, GedcomxDocument document) {
+		Optional<SourceDescription> source = document.source(reference.descriptionId());
+		return new SourceView(reference.id(), reference.descriptionId(),
+				source.map(SourceDescription::title).orElse(null), source.map(SourceDescription::about).orElse(null),
+				source.map(Gedcomx::citation).orElse(null), source.map(SourceDescription::note).orElse(null),
+				reference.tags()
+					.stream()
+					.map((tag) -> (tag.resource() != null) ? shortType(tag.resource()) : tag.conclusionId())
+					.filter(Objects::nonNull)
+					.toList());
 	}
 
 	static List<NoteView> notes(GedcomxDocument document) {
@@ -213,10 +225,9 @@ final class Gedcomx {
 		ChangeInfo info = entry.changeInfo().stream().findFirst().orElse(ChangeInfo.UNKNOWN);
 		GedcomxDocument document = entry.document();
 		String restoreId = restoreId(entry.links().restore());
-		return new Change((restoreId != null) ? restoreId : entry.id(), entry.title(), entry.updated(),
-				entry.contributors().stream().findFirst().map(Contributor::name).orElse(null), info.reason(),
-				document.person(info.beforeId()).flatMap(Gedcomx::changed).orElse(null),
-				document.person(info.afterId()).flatMap(Gedcomx::changed).orElse(null), restoreId != null);
+		return new Change((restoreId != null) ? restoreId : entry.id(), entry.title(), shortType(info.operation()),
+				entry.updated(), entry.contributors().stream().findFirst().map(Contributor::name).orElse(null),
+				info.reason(), state(document, info.beforeId()), state(document, info.afterId()), restoreId != null);
 	}
 
 	/**
@@ -230,14 +241,31 @@ final class Gedcomx {
 		return link.find() ? link.group(1) : null;
 	}
 
+	private static State state(GedcomxDocument document, String id) {
+		Map<String, RelativeView> people = people(document);
+		return document.person(id)
+			.flatMap(Gedcomx::state)
+			.or(() -> document.childAndParents(id)
+				.filter((family) -> !family.saysNothing())
+				.map((family) -> State.of(parents(people, family))))
+			.or(() -> document.couple(id)
+				.filter((couple) -> !couple.saysNothing())
+				.map((couple) -> State.of(new CoupleView(couple.relationshipId(), relative(people, couple.person1()),
+						relative(people, couple.person2()), facts(couple.facts())))))
+			.orElse(null);
+	}
+
 	/**
 	 * One entry of the history is about one thing, so the person in it has only a name, a
-	 * fact or a sex.
+	 * fact, a sex or a source.
 	 */
-	private static Optional<Content> changed(Person person) {
+	private static Optional<State> state(Person person) {
 		return Stream
-			.concat(Stream.<Conclusion>concat(person.names().stream(), person.facts().stream()).map(Gedcomx::content),
-					Stream.ofNullable(shortType(person.sexType())).map(Content::ofSex))
+			.of(person.names().stream().map(Gedcomx::name).map(State::of),
+					person.facts().stream().map(Gedcomx::fact).map(State::of),
+					Stream.ofNullable(shortType(person.sexType())).map(State::ofSex),
+					person.sources().stream().map((source) -> State.of(attached(source, GedcomxDocument.EMPTY))))
+			.flatMap(Function.identity())
 			.findFirst();
 	}
 

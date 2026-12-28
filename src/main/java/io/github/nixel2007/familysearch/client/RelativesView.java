@@ -26,6 +26,14 @@ public record RelativesView(String personId, List<ParentsView> parents, List<Spo
 			@Nullable String parent2Type) {
 	}
 
+	/**
+	 * A couple relationship seen from neither spouse.
+	 */
+	@JsonInclude(Include.NON_NULL)
+	public record CoupleView(@Nullable String relationshipId, @Nullable RelativeView person1,
+			@Nullable RelativeView person2, List<PersonView.FactView> facts) {
+	}
+
 	@JsonInclude(Include.NON_NULL)
 	public record SpouseView(@Nullable String relationshipId, @Nullable RelativeView spouse,
 			List<PersonView.FactView> facts) {

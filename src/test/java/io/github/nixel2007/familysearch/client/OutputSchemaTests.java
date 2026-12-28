@@ -98,7 +98,15 @@ class OutputSchemaTests {
 						{"persons": [{"facts": [{}]}]}""",
 						(client) -> new FamilySearchClient(client).record(TOKEN, "TEST-REC")),
 				read("changes", """
-						{"entries": [{}]}""", (client) -> new FamilySearchHistory(client).changes(TOKEN, ID, null)));
+						{"entries": [{},
+						 {"changeInfo": [{"resulting": {"resourceId": "c-1"}}],
+						  "content": {"gedcomx": {"relationships": [{"id": "c-1", "person1": {"resourceId": "TEST-BBB"}}]}}},
+						 {"changeInfo": [{"resulting": {"resourceId": "c-2"}}],
+						  "content": {"gedcomx": {"child-and-parents-relationships": [
+						   {"id": "c-2", "child": {"resourceId": "TEST-BBB"}}]}}},
+						 {"changeInfo": [{"removed": {"resourceId": "c-3"}}],
+						  "content": {"gedcomx": {"persons": [{"id": "c-3", "sources": [{}]}]}}}]}""",
+						(client) -> new FamilySearchHistory(client).changes(TOKEN, ID, null)));
 	}
 
 	@ParameterizedTest
