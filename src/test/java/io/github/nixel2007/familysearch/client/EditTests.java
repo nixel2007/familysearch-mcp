@@ -218,7 +218,7 @@ class EditTests {
 				""", created(HttpHeaders.LOCATION, PERSON + "/conclusions/n-9"));
 
 		Result repeated = this.editor.saveName("token-1", "TEST-AAA", null,
-				new Name("BirthName", "ru", "Тест", "Проверкин", null), REASON);
+				new Name("BirthName", "RU", "Тест", "Проверкин", null), REASON);
 		Result notPreferred = this.editor.saveName("token-1", "TEST-AAA", null,
 				new Name("BirthName", "ru", "Тест", "Проверкин", false), REASON);
 

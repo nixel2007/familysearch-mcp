@@ -31,7 +31,7 @@ class ToolConfiguration {
 						&& list.stream().allMatch(SyncToolSpecification.class::isInstance)) {
 					return list.stream()
 						.map(SyncToolSpecification.class::cast)
-						.map((tool) -> new SyncToolSpecification(withoutUnknownArguments(tool.tool()),
+						.map((tool) -> new SyncToolSpecification(withStrictInput(tool.tool()),
 								withSingleErrorMessage(tool).callHandler()))
 						.toList();
 				}
@@ -43,13 +43,27 @@ class ToolConfiguration {
 
 	/**
 	 * The generated schema lets through arguments the tool does not have, so a misspelled
-	 * one would be lost silently.
+	 * one would be lost silently, and takes a blank text for a required one.
 	 */
-	private static Tool withoutUnknownArguments(Tool tool) {
+	private static Tool withStrictInput(Tool tool) {
 		Map<String, Object> schema = new LinkedHashMap<>(tool.inputSchema());
 		schema.put("additionalProperties", false);
+		if (schema.get("required") instanceof List<?> required && schema.get("properties") instanceof Map<?, ?> all) {
+			Map<Object, Object> properties = new LinkedHashMap<>(all);
+			required.forEach((name) -> properties.computeIfPresent(name, (key, property) -> notBlank(property)));
+			schema.put("properties", properties);
+		}
 		return new Tool(tool.name(), tool.title(), tool.description(), schema, tool.outputSchema(), tool.annotations(),
 				tool.meta(), tool.icons());
+	}
+
+	private static Object notBlank(Object property) {
+		if (!(property instanceof Map<?, ?> described) || !"string".equals(described.get("type"))) {
+			return property;
+		}
+		Map<Object, Object> strict = new LinkedHashMap<>(described);
+		strict.putIfAbsent("pattern", "\\S");
+		return strict;
 	}
 
 	/**
