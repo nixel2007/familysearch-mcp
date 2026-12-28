@@ -183,15 +183,16 @@ class HistoryTests {
 	}
 
 	@Test
-	void takesRelationshipIdOnlyFromAddressOfRelationship() {
+	void givesNoRelationshipIdRatherThanWrongOne() {
 		DocumentContext change = change("Child and Parents Relationship Removed", "Delete", """
-				"removed": {"resourceId": "REL1-AAA"}""", """
+				"removed": {"resourceId": "c-1.removed"}""", """
 				"child-and-parents-relationships": [
-				 {"id": "REL1-AAA", "child": {"resourceId": "TEST-SON"},
+				 {"id": "c-1.removed", "child": {"resourceId": "TEST-SON"},
 				  "identifiers": {"http://gedcomx.org/Primary": ["https://familysearch.org/ark:/61903/4:2:OTHER"]}}]
 				""");
 
-		assertThat(change.<String>read("$.before.parents.relationshipId")).isEqualTo("REL1-AAA");
+		assertThat(change.<String>read("$.before.parents.child.id")).isEqualTo("TEST-SON");
+		assertThat(change.<Map<String, Object>>read("$.before.parents")).doesNotContainKey("relationshipId");
 	}
 
 	private static String primary(String path) {

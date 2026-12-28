@@ -43,8 +43,11 @@ class ServerInfoConfiguration {
 			a note or a source returns the previous content in before, so the edit can be undone.
 
 			Undoing. get_changes shows the change history. To undo an edit, save the values from before under the same \
-			id. To undo a change of a relationship, link the people from before and delete the wrong relationship, \
-			after a look at get_relatives. restore_change brings back a deleted name or fact, restore_person someone deleted or merged, and \
+			id; for a fact of a couple that is save_couple_fact with the relationship id and the fact id, never a new \
+			relationship. Undo an added relationship by deleting it and a deleted one by linking the people from \
+			before again. If a person in a relationship was replaced, link the right people, save the other facts of \
+			the couple there too, and only then delete the wrong relationship; look at get_relatives first. \
+			restore_change brings back a deleted name or fact, restore_person someone deleted or merged, and \
 			undo_merge takes back a whole merge.
 
 			Duplicates and files. compare_people shows what merging two people would do, merge_people merges them, \

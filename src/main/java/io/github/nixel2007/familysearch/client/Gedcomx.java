@@ -78,7 +78,7 @@ final class Gedcomx {
 		List<ParentsView> children = new ArrayList<>();
 		List<ParentsView> others = new ArrayList<>();
 		for (ChildAndParents link : document.childAndParentsRelationships()) {
-			ParentsView view = parents(people, link);
+			ParentsView view = parents(link.id(), link, people);
 			if (refersTo(link.child(), personId)) {
 				parents.add(view);
 			}
@@ -116,8 +116,9 @@ final class Gedcomx {
 			.collect(Collectors.toMap(RelativeView::id, Function.identity(), (first, second) -> second));
 	}
 
-	private static ParentsView parents(Map<String, RelativeView> people, ChildAndParents family) {
-		return new ParentsView(family.relationshipId(), relative(people, family.child()),
+	private static ParentsView parents(String relationshipId, ChildAndParents family,
+			Map<String, RelativeView> people) {
+		return new ParentsView(relationshipId, relative(people, family.child()),
 				relative(people, family.parent1()), parentType(family.parent1Facts()),
 				relative(people, family.parent2()), parentType(family.parent2Facts()));
 	}
@@ -247,11 +248,12 @@ final class Gedcomx {
 			.flatMap(Gedcomx::state)
 			.or(() -> document.childAndParents(id)
 				.filter((family) -> !family.saysNothing())
-				.map((family) -> State.of(parents(people, family))))
+				.map((family) -> State.of(parents(family.identified().relationshipId(), family, people))))
 			.or(() -> document.couple(id)
 				.filter((couple) -> !couple.saysNothing())
-				.map((couple) -> State.of(new CoupleView(couple.relationshipId(), relative(people, couple.person1()),
-						relative(people, couple.person2()), facts(couple.facts())))))
+				.map((couple) -> State.of(new CoupleView(couple.identified().relationshipId(),
+						relative(people, couple.person1()), relative(people, couple.person2()),
+						facts(couple.facts())))))
 			.orElse(null);
 	}
 
