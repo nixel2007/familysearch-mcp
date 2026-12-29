@@ -84,5 +84,12 @@ jobs:
           password: ${{ github.token }}
       - name: Join both platforms under one tag
         run: |
-          docker buildx imagetools create --tag "$IMAGE:latest" --tag "$IMAGE:$GITHUB_SHA" \
+          docker buildx imagetools create --tag "$IMAGE:$GITHUB_SHA" \
             "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"
+          # The run of an older commit may finish later, and it must not bring its version back
+          head=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+          else
+            echo "main is already at $head, latest stays as it is"
+          fi
