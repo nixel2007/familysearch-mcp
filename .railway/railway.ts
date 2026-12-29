@@ -13,7 +13,7 @@ export default defineRailway(() => {
     // Only one: the database is a file that a second copy cannot open
     replicas: { "europe-west4-drams3a": 1 },
     // Without a limit Java sees all the memory of the plan and may take it for the heap
-    deploy: { limitOverride: { containers: { cpu: 2, memoryBytes: 1_000_000_000 } } },
+    deploy: { limitOverride: { containers: { cpu: 2, memoryBytes: 1024 ** 3 } } },
     volumeMounts: { "/data": data },
     env: {
       APP_PUBLIC_URL: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
