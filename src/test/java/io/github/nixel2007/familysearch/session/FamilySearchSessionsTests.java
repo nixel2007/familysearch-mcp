@@ -39,7 +39,8 @@ class FamilySearchSessionsTests {
 
 	private FamilySearchSessions start(String... allowed) {
 		return new FamilySearchSessions(this.client, this.store,
-				new AppProperties("http://localhost", Set.of(allowed), "test-client-secret-1234567890", "data"));
+				new AppProperties("http://localhost", null, new AppProperties.Google("id", "secret"), Set.of(allowed),
+						"test-client-secret-1234567890", "data"));
 	}
 
 	private void assertNoSession(FamilySearchSessions sessions, String email) {

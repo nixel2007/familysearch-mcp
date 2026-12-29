@@ -12,28 +12,88 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.Assert;
-import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 /**
  * Server settings. Secrets come from environment variables; if they are missing or too
  * short, the server does not start.
+ * <p>
+ * People sign in either with Google or, if there is only one person, with a password.
  *
- * @param allowedEmails Google accounts that may sign in; nobody else can
+ * @param password signs in {@link #OWNER}; null when people sign in with Google
+ * @param allowedEmails Google accounts that may sign in, or only {@link #OWNER} when
+ * there is a password; nobody else can
  */
 @ConfigurationProperties("app")
-public record AppProperties(String publicUrl, Set<String> allowedEmails, String clientSecret, String dataDir) {
+public record AppProperties(String publicUrl, String password, Google google, Set<String> allowedEmails,
+		String clientSecret, String dataDir) {
+
+	/**
+	 * The name of the only person on a server with a password. It is not an email address,
+	 * so nobody gets the same name from Google.
+	 */
+	public static final String OWNER = "owner";
 
 	private static final int MAX_EMAIL_LENGTH = 80;
+
+	private static final int MIN_PASSWORD_LENGTH = 24;
+
+	/**
+	 * BCrypt takes no more than this number of bytes.
+	 */
+	private static final int MAX_PASSWORD_LENGTH = 72;
 
 	public AppProperties {
 		Assert.hasText(dataDir, "APP_DATA_DIR is not set");
 		Assert.hasText(publicUrl, "APP_PUBLIC_URL is not set");
-		Assert.isTrue(!CollectionUtils.isEmpty(allowedEmails), "APP_ALLOWED_EMAILS is not set");
-		allowedEmails = allowedEmails.stream().map(AppProperties::normalize).collect(Collectors.toUnmodifiableSet());
-		Assert.isTrue(allowedEmails.stream().allMatch(AppProperties::isEmail),
-				"APP_ALLOWED_EMAILS must be a comma-separated list of email addresses");
+		google = (google != null) ? google : new Google(null, null);
+		allowedEmails = (allowedEmails != null) ? allowedEmails : Set.of();
+		if (StringUtils.hasText(password)) {
+			Assert.isTrue(google.isEmpty() && allowedEmails.isEmpty(),
+					"APP_PASSWORD replaces GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and APP_ALLOWED_EMAILS: "
+							+ "remove either it or them");
+			Assert.isTrue(
+					password.length() >= MIN_PASSWORD_LENGTH
+							&& password.getBytes(StandardCharsets.UTF_8).length <= MAX_PASSWORD_LENGTH,
+					"APP_PASSWORD must be from 24 to 72 characters long");
+			allowedEmails = Set.of(OWNER);
+		}
+		else {
+			password = null;
+			Assert.isTrue(google.isComplete() && !allowedEmails.isEmpty(),
+					"Set either APP_PASSWORD or all of GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and APP_ALLOWED_EMAILS");
+			allowedEmails = allowedEmails.stream()
+				.map(AppProperties::normalize)
+				.collect(Collectors.toUnmodifiableSet());
+			Assert.isTrue(allowedEmails.stream().allMatch(AppProperties::isEmail),
+					"APP_ALLOWED_EMAILS must be a comma-separated list of email addresses");
+		}
 		Assert.isTrue(clientSecret != null && clientSecret.length() >= 24,
 				"APP_CLIENT_SECRET must be at least 24 characters long");
+	}
+
+	/**
+	 * This server as Google knows it.
+	 */
+	public record Google(String clientId, String clientSecret) {
+
+		private boolean isEmpty() {
+			return !StringUtils.hasText(this.clientId) && !StringUtils.hasText(this.clientSecret);
+		}
+
+		private boolean isComplete() {
+			return StringUtils.hasText(this.clientId) && StringUtils.hasText(this.clientSecret);
+		}
+
+		@Override
+		public String toString() {
+			return "Google[clientId=" + this.clientId + "]";
+		}
+
+	}
+
+	public boolean hasPassword() {
+		return this.password != null;
 	}
 
 	public static String normalize(String email) {

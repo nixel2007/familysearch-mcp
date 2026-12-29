@@ -4,11 +4,11 @@ FamilySearch MCP lets an AI agent work with FamilySearch in your account. Everyo
 
 ## What the server receives from Google
 
-You sign in with Google. The server asks only for the `openid` and `email` scopes: your email address and your Google account identifier. It uses them to check that you are on the operator's list and to tell your data from other people's. It has no access to your mail, contacts, files or anything else in your Google account, and it does not get your password.
+This applies if you sign in with Google. A server with a password receives nothing from Google. The server asks only for the `openid` and `email` scopes: your email address and your Google account identifier. It uses them to check that you are on the operator's list and to tell your data from other people's. It has no access to your mail, contacts, files or anything else in your Google account, and it does not get your password.
 
 ## What the server stores
 
-- **Your email address,** in the operator's list of people who may sign in and next to the data below.
+- **Your email address,** in the operator's list of people who may sign in and next to the data below. A server with a password has no addresses.
 - **Your FamilySearch session token.** The script that you install sends it. The server uses it only to call FamilySearch for you and deletes it when FamilySearch says that it has expired.
 - **Your personal key for that script.**
 - **Connections of your agents:** the agent's address, the tokens issued to it and the details of the sign-in that approved it.
