@@ -1,4 +1,5 @@
-FROM eclipse-temurin:25-jdk AS build
+# The jar is the same for every platform, so it is built without emulation
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle

@@ -89,11 +89,14 @@ export APP_PASSWORD=...
 
 ### Docker
 
+Images for amd64 and arm64 are published to `ghcr.io/nixel2007/familysearch-mcp`. `latest` follows `main`, and every commit there also has a tag with its short hash.
+
+Set the same variables as above, then:
+
 ```sh
-docker build -t familysearch-mcp .
 docker run -p 8080:8080 --user root -v familysearch-mcp:/data -e APP_DATA_DIR=/data \
   -e APP_PUBLIC_URL -e APP_CLIENT_SECRET -e APP_PASSWORD \
-  familysearch-mcp
+  ghcr.io/nixel2007/familysearch-mcp:latest
 ```
 
 With Google, pass `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ALLOWED_EMAILS` instead of `APP_PASSWORD`, here and above.
