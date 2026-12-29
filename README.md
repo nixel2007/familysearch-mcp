@@ -26,8 +26,10 @@ This is an unofficial project and is not affiliated with FamilySearch.
 
 There are three separate steps, and each gives access to something different.
 
-1. **You to the server: Google.** Only addresses from `APP_ALLOWED_EMAILS` get in. The list is checked on every request, so removing an address closes access at once.
-2. **An agent to the server: OAuth 2.1.** The agent needs only the server address. It identifies itself with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), and you confirm every new connection on the `/connect` page. Agents that do not support such documents cannot connect.
+1. **You to the server: a password or Google.** You choose one of them when you set the server up:
+   - **A password** is simpler and needs no other service. It is for one person: everyone who knows it works in the same FamilySearch account.
+   - **Google** is for several people. Only addresses from `APP_ALLOWED_EMAILS` get in. The list is checked on every request, so removing an address closes access at once.
+2. **An agent to the server: OAuth 2.1.** This part is built in and needs no setup. The agent needs only the server address. It identifies itself with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), and you confirm every new connection on the `/connect` page. Agents that do not support such documents cannot connect.
 3. **The server to FamilySearch: your website session.** The server has no FamilySearch API key. Instead, a [Tampermonkey](https://www.tampermonkey.net) script on your computer sends it the session cookie of familysearch.org. The server keeps the session alive while FamilySearch allows it. When it expires, open FamilySearch in the browser and the script sends a new one.
 
 Each person works only in their own FamilySearch account. Sessions and connections are stored in an encrypted H2 file. The [privacy policy](PRIVACY.md) lists everything the server keeps.
@@ -41,15 +43,28 @@ All settings are environment variables. The server does not start if a required 
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `APP_PUBLIC_URL` | yes | Public address without a slash at the end, for example `https://mcp.example.com` |
-| `APP_ALLOWED_EMAILS` | yes | Google accounts that may sign in, separated by commas |
 | `APP_CLIENT_SECRET` | yes | At least 24 random characters. Despite the name, it only encrypts the database and is never given to clients. With a new value the server starts with an empty database |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | OAuth client for signing in with Google |
+| `APP_PASSWORD` | for sign-in with a password | From 24 to 72 characters (fewer if they are not Latin). You make it up yourself |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | for sign-in with Google | OAuth client, see below |
+| `APP_ALLOWED_EMAILS` | for sign-in with Google | Google accounts that may sign in, separated by commas |
 | `APP_DATA_DIR` | no | Where the database is, `./data` by default. Put it on a persistent disk |
 | `PORT` | no | `8080` by default |
 
-`openssl rand -base64 32` makes a suitable `APP_CLIENT_SECRET`.
+Set either `APP_PASSWORD` or all three variables for Google. With both or neither the server does not start.
+
+`openssl rand -base64 32` makes a suitable `APP_CLIENT_SECRET` or `APP_PASSWORD`. Use different values.
+
+### Password
+
+The number of attempts is not limited, so the password has to be long and random. Keep it in a password manager.
+
+A new password does not disconnect agents that are already connected. To disconnect all of them, change `APP_CLIENT_SECRET` too: the server then starts with an empty database.
+
+If you switch between the password and Google, install the script from `/session` again and reconnect your agents: to the server you become another person.
 
 ### Google client
+
+Skip this if you use a password.
 
 In [Google Cloud Console](https://console.cloud.google.com) create a project, set up the OAuth consent screen (External), and create an OAuth client of the type "Web application" with this redirect URI:
 
@@ -67,10 +82,8 @@ You need JDK 25.
 
 ```sh
 export APP_PUBLIC_URL=http://localhost:8080
-export APP_ALLOWED_EMAILS=you@gmail.com
 export APP_CLIENT_SECRET=...
-export GOOGLE_CLIENT_ID=...
-export GOOGLE_CLIENT_SECRET=...
+export APP_PASSWORD=...
 ./gradlew bootRun
 ```
 
@@ -79,10 +92,11 @@ export GOOGLE_CLIENT_SECRET=...
 ```sh
 docker build -t familysearch-mcp .
 docker run -p 8080:8080 --user root -v familysearch-mcp:/data -e APP_DATA_DIR=/data \
-  -e APP_PUBLIC_URL -e APP_ALLOWED_EMAILS -e APP_CLIENT_SECRET \
-  -e GOOGLE_CLIENT_ID -e GOOGLE_CLIENT_SECRET \
+  -e APP_PUBLIC_URL -e APP_CLIENT_SECRET -e APP_PASSWORD \
   familysearch-mcp
 ```
+
+With Google, pass `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ALLOWED_EMAILS` instead of `APP_PASSWORD`, here and above.
 
 `--user root` is needed because Docker creates a new volume for root. For access from outside, put the server behind a proxy with HTTPS.
 
@@ -98,7 +112,7 @@ railway config plan
 railway config apply
 ```
 
-- **A new project:** change the repository in the file if you deploy a fork. After the first `apply`, generate a public domain for the service and set `APP_ALLOWED_EMAILS`, `APP_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the dashboard. The server starts only after that.
+- **A new project:** change the repository in the file if you deploy a fork. After the first `apply`, generate a public domain for the service and set `APP_CLIENT_SECRET` and the variables for sign-in in the dashboard. The server starts only after that. The file lists the variables for Google; for a password, replace those three with `APP_PASSWORD`.
 - **An existing project:** read the plan before you apply it. It must not delete or replace the volume, because the database is there.
 
 Pushes to `main` are deployed automatically if the [Railway GitHub App](https://github.com/apps/railway-app/installations/new) has access to the repository.
@@ -107,7 +121,7 @@ Run a single replica: the database is a file, and only one process can open it.
 
 ## Connecting
 
-1. Open `<APP_PUBLIC_URL>/session` and sign in with Google.
+1. Open `<APP_PUBLIC_URL>/session` and sign in with the password or with Google.
 2. Install the script from that page in Tampermonkey and open FamilySearch. The script contains your personal key, so do not share it.
 3. Add the server to your agent with the address `<APP_PUBLIC_URL>/mcp`:
    - **claude.ai:** add a custom connector and leave the client ID and the secret empty.

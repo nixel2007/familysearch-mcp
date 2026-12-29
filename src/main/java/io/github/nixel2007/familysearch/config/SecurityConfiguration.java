@@ -17,14 +17,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.config.oauth2.client.CommonOAuth2Provider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
@@ -34,6 +42,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -46,6 +55,7 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -61,8 +71,8 @@ import static org.springframework.security.oauth2.server.authorization.authentic
 
 /**
  * The authorization server and the MCP server it protects live in one application. People
- * sign in with Google, and only those on the list get in. Any agent may ask to connect,
- * and the signed-in person decides.
+ * sign in with Google, and only those on the list get in, or there is one owner with a
+ * password. Any agent may ask to connect, and the signed-in person decides.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -76,7 +86,7 @@ class SecurityConfiguration {
 	@Bean
 	@Order(1)
 	SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository agents,
-			OAuth2AuthorizationService authorizations) {
+			OAuth2AuthorizationService authorizations, AppProperties properties) {
 		// Not a bean, or Spring would use it for all tokens and all sign-ins
 		AgentRefreshTokens refreshTokens = new AgentRefreshTokens(agents, authorizations);
 		// An agent on the computer listens on a different port every time
@@ -102,7 +112,8 @@ class SecurityConfiguration {
 				});
 			})
 			.exceptionHandling((exceptions) -> exceptions.defaultAuthenticationEntryPointFor(
-					new LoginUrlAuthenticationEntryPoint(GOOGLE_SIGN_IN),
+					new LoginUrlAuthenticationEntryPoint(
+							properties.hasPassword() ? SignInPagesConfiguration.LOGIN : GOOGLE_SIGN_IN),
 					new MediaTypeRequestMatcher(MediaType.TEXT_HTML)))
 			.build();
 	}
@@ -202,7 +213,22 @@ class SecurityConfiguration {
 
 	@Bean
 	@Order(5)
-	SecurityFilterChain pages(HttpSecurity http, AppProperties properties, ClientRegistrationRepository clients) {
+	SecurityFilterChain pages(HttpSecurity http, AppProperties properties) {
+		if (properties.hasPassword()) {
+			http.formLogin((login) -> login.loginPage(SignInPagesConfiguration.LOGIN).permitAll())
+				.authenticationManager(owner(properties.password()));
+		}
+		else {
+			ClientRegistrationRepository clients = new InMemoryClientRegistrationRepository(
+					google(properties.google()));
+			http.oauth2Login((login) -> login
+				// Google is the only way in, so there is no page to choose from
+				.loginPage(GOOGLE_SIGN_IN)
+				.failureUrl(SignInPagesConfiguration.REFUSED)
+				.clientRegistrationRepository(clients)
+				.authorizationEndpoint((endpoint) -> endpoint.authorizationRequestResolver(accountChoice(clients)))
+				.userInfoEndpoint((endpoint) -> endpoint.oidcUserService(allowedGoogleUsers(properties))));
+		}
 		return http.authorizeHttpRequests((requests) -> requests
 			// Otherwise a refusal turns into a sign-in
 			.dispatcherTypeMatchers(DispatcherType.ERROR)
@@ -213,13 +239,26 @@ class SecurityConfiguration {
 			.anyRequest()
 			.access((authentication, context) -> new AuthorizationDecision(
 					properties.isAllowed(authentication.get().getName()))))
-			.oauth2Login((login) -> login
-				// Google is the only way in, so there is no page to choose from
-				.loginPage(GOOGLE_SIGN_IN)
-				.failureUrl(SignInPagesConfiguration.REFUSED)
-				.authorizationEndpoint((endpoint) -> endpoint.authorizationRequestResolver(accountChoice(clients)))
-				.userInfoEndpoint((endpoint) -> endpoint.oidcUserService(allowedGoogleUsers(properties))))
 			.headers((headers) -> headers.referrerPolicy((referrer) -> referrer.policy(ReferrerPolicy.NO_REFERRER)))
+			.build();
+	}
+
+	/**
+	 * Not a bean, or Spring would let the password in at other addresses too.
+	 */
+	private static AuthenticationManager owner(String password) {
+		PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
+		DaoAuthenticationProvider provider = new DaoAuthenticationProvider(new InMemoryUserDetailsManager(
+				User.withUsername(AppProperties.OWNER).password(encoder.encode(password)).build()));
+		provider.setPasswordEncoder(encoder);
+		return new ProviderManager(provider);
+	}
+
+	private static ClientRegistration google(AppProperties.Google google) {
+		return CommonOAuth2Provider.GOOGLE.getBuilder("google")
+			.clientId(google.clientId())
+			.clientSecret(google.clientSecret())
+			.scope(OidcScopes.OPENID, OidcScopes.EMAIL)
 			.build();
 	}
 

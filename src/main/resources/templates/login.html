@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    input, button { font: inherit; width: 100%; box-sizing: border-box; padding: .6rem; }
+    button { margin-top: .6rem; }
+    [role=alert] { border-left: 4px solid #b45309; padding-left: .8rem; }
+  </style>
+</head>
+<body>
+<h1>Sign in to this MCP server</h1>
+<p>Enter the password of the server itself: the value of <code>APP_PASSWORD</code> that its owner has set. Your
+  FamilySearch password is not needed here.</p>
+<p role="alert" th:if="${param.error}">Wrong password.</p>
+<form method="post" th:action="@{/login}">
+  <!-- There is one person here. The name is for password managers -->
+  <input type="hidden" name="username" value="owner" autocomplete="username">
+  <label for="password">Password</label>
+  <input id="password" type="password" name="password" autocomplete="current-password" required autofocus>
+  <button>Sign in</button>
+</form>
+</body>
+</html>
