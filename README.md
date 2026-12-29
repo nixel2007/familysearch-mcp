@@ -89,7 +89,7 @@ export APP_PASSWORD=...
 
 ### Docker
 
-Images for amd64 and arm64 are published to `ghcr.io/nixel2007/familysearch-mcp`. `latest` follows `main`, and every commit there also has a tag with its short hash.
+Images for amd64 and arm64 are published to `ghcr.io/nixel2007/familysearch-mcp`. `latest` follows `main`, and every commit there also has a tag with its hash.
 
 Set the same variables as above, then:
 
