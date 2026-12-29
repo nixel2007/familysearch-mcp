@@ -101,6 +101,8 @@ docker run -p 8080:8080 --user root -v familysearch-mcp:/data -e APP_DATA_DIR=/d
 
 With Google, pass `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ALLOWED_EMAILS` instead of `APP_PASSWORD`, here and above.
 
+If you limit the memory of the container, leave it at least 1 GB. To build the image yourself, run `./gradlew bootBuildImage`.
+
 `--user root` is needed because Docker creates a new volume for root. For access from outside, put the server behind a proxy with HTTPS.
 
 ### Railway
