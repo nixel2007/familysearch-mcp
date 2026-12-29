@@ -1,4 +1,4 @@
-import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
+import { defineRailway, image, preserve, project, service, volume } from "railway/iac";
 
 // Railway does not read this file when it deploys. See "Railway" in the README.
 export default defineRailway(() => {
@@ -6,9 +6,8 @@ export default defineRailway(() => {
   const data = volume("familysearch-mcp-data", { region: "europe-west4-drams3a", sizeMB: 500 });
 
   const server = service("familysearch-mcp", {
-    // Every push to main is deployed once its checks pass
-    source: github("nixel2007/familysearch-mcp", { branch: "main", checkSuites: true }),
-    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    // CI publishes the image from main once the tests pass, and Railway notices the new one itself
+    source: image("ghcr.io/nixel2007/familysearch-mcp:latest", { autoUpdates: { type: "patch" } }),
     healthcheck: "/actuator/health",
     healthcheckTimeout: 120,
     // Only one: the database is a file that a second copy cannot open
