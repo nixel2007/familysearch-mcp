@@ -57,7 +57,7 @@ class ServerInfoConfiguration {
 
 			Keep names, dates and places in the language of the source. Next to the text of a place give its id from \
 			search_places, choosing the place as it was at the date of the event. If there is no session or it has \
-			expired, the user needs to open FamilySearch in a browser or use this server's /session page.
+			expired, the user needs to sign in to familysearch.org again or use this server's /session page.
 			""";
 
 	@Bean

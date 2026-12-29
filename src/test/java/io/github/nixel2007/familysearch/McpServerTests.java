@@ -366,9 +366,22 @@ class McpServerTests {
 			.perform(post("/api/session").header("X-Upload-Key", key)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(tokenJson()))
-			.andExpect(status().isBadGateway())
+			.andExpect(status().is(422))
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.detail").value("It has expired"));
+	}
+
+	@Test
+	void failureOfFamilySearchIsNotTakenForExpiredSession() throws Exception {
+		given(this.familySearch.currentUser(TOKEN))
+			.willThrow(new FamilySearchException(FamilySearchException.Reason.UPSTREAM, "It is down"));
+
+		this.mvc
+			.perform(post("/api/session").header("X-Upload-Key", uploadKey())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(tokenJson()))
+			.andExpect(status().isBadGateway())
+			.andExpect(jsonPath("$.detail").value("It is down"));
 	}
 
 	@Test
