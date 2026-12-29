@@ -52,7 +52,7 @@ dependencyManagement {
 tasks.bootBuildImage {
 	// Links the image to this repository in the GitHub registry
 	environment.put("BP_OCI_SOURCE", "https://github.com/nixel2007/familysearch-mcp")
-	environment.put("BP_OCI_DESCRIPTION", description.toString())
+	environment.put("BP_OCI_DESCRIPTION", project.description.toString())
 	environment.put("BP_OCI_LICENSES", "MIT")
 }
 
