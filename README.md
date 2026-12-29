@@ -117,10 +117,10 @@ railway config plan
 railway config apply
 ```
 
-- **A new project:** change the repository in the file if you deploy a fork. After the first `apply`, generate a public domain for the service and set `APP_CLIENT_SECRET` and the variables for sign-in in the dashboard. The server starts only after that. The file lists the variables for Google; for a password, replace those three with `APP_PASSWORD`.
+- **A new project:** the file takes the published image, so you need no copy of the repository on GitHub. After the first `apply`, generate a public domain for the service and set `APP_CLIENT_SECRET` and the variables for sign-in in the dashboard. The server starts only after that. The file lists the variables for Google; for a password, replace those three with `APP_PASSWORD`.
 - **An existing project:** read the plan before you apply it. It must not delete or replace the volume, because the database is there.
 
-Pushes to `main` are deployed automatically if the [Railway GitHub App](https://github.com/apps/railway-app/installations/new) has access to the repository.
+Railway checks for a new `latest` image itself and deploys it, which may take up to a few hours. To get it at once, redeploy the service. To stay on one version, replace `latest` in the file with the hash of a commit.
 
 Run a single replica: the database is a file, and only one process can open it.
 
