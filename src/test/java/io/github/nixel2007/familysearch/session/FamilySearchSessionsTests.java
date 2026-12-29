@@ -45,6 +45,7 @@ class FamilySearchSessionsTests {
 
 	private void assertNoSession(FamilySearchSessions sessions, String email) {
 		assertThatExceptionOfType(FamilySearchException.class).isThrownBy(() -> sessions.token(email))
+			.withMessageContaining("sign in to familysearch.org again")
 			.satisfies((ex) -> assertThat(ex.reason()).isEqualTo(Reason.NO_SESSION));
 	}
 

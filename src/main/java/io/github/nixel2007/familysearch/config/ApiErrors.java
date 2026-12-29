@@ -25,9 +25,15 @@ class ApiErrors {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 	}
 
+	/**
+	 * An expired session is not a failure of FamilySearch: the same token will never work.
+	 * 401 is taken by a wrong upload key.
+	 */
 	@ExceptionHandler
 	ProblemDetail refusedByFamilySearch(FamilySearchException ex) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
+		HttpStatus status = (ex.reason() == FamilySearchException.Reason.SESSION_EXPIRED)
+				? HttpStatus.UNPROCESSABLE_CONTENT : HttpStatus.BAD_GATEWAY;
+		return ProblemDetail.forStatusAndDetail(status, ex.getMessage());
 	}
 
 }

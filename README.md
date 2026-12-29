@@ -30,7 +30,7 @@ There are three separate steps, and each gives access to something different.
    - **A password** is simpler and needs no other service. It is for one person: everyone who knows it works in the same FamilySearch account.
    - **Google** is for several people. Only addresses from `APP_ALLOWED_EMAILS` get in. The list is checked on every request, so removing an address closes access at once.
 2. **An agent to the server: OAuth 2.1.** This part is built in and needs no setup. The agent needs only the server address. It identifies itself with a [Client ID Metadata Document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), and you confirm every new connection on the `/connect` page. Agents that do not support such documents cannot connect.
-3. **The server to FamilySearch: your website session.** The server has no FamilySearch API key. Instead, a [Tampermonkey](https://www.tampermonkey.net) script on your computer sends it the session cookie of familysearch.org. The server keeps the session alive while FamilySearch allows it. When it expires, open FamilySearch in the browser and the script sends a new one.
+3. **The server to FamilySearch: your website session.** The server has no FamilySearch API key. Instead, a [Tampermonkey](https://www.tampermonkey.net) script on your computer sends it the session cookie of familysearch.org. The server keeps the session alive while FamilySearch allows it. When it expires, sign in to familysearch.org again and the script sends a new one.
 
 Each person works only in their own FamilySearch account. Sessions and connections are stored in an encrypted H2 file. The [privacy policy](PRIVACY.md) lists everything the server keeps.
 

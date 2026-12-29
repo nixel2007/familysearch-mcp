@@ -62,8 +62,7 @@ public class FamilySearchSessions {
 		String current = this.tokens.get(AppProperties.normalize(email));
 		if (current == null) {
 			throw new FamilySearchException(Reason.NO_SESSION,
-					"There is no FamilySearch session. Open FamilySearch in a browser or submit a token "
-							+ "on this server's /session page.");
+					"There is no FamilySearch session, or it has expired. " + FamilySearchException.SIGN_IN_AGAIN);
 		}
 		return current;
 	}

@@ -218,8 +218,7 @@ class FamilySearchHttp {
 		return switch (status.value()) {
 			case 301 -> new MergedException(survivor(headers.getLocation()));
 			case 401 -> new FamilySearchException(Reason.SESSION_EXPIRED,
-					"The FamilySearch session has expired. Open FamilySearch in a browser or submit a new token "
-							+ "on this server's /session page.");
+					"The FamilySearch session has expired. " + FamilySearchException.SIGN_IN_AGAIN);
 			case 403 -> new FamilySearchException(Reason.FORBIDDEN,
 					"FamilySearch denied access (403): " + subject + "." + details);
 			case 404 -> notFound(subject);

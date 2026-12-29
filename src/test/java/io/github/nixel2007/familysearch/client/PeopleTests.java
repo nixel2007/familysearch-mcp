@@ -176,6 +176,7 @@ class PeopleTests {
 
 		assertThatExceptionOfType(FamilySearchException.class)
 			.isThrownBy(() -> this.people.read("token-1", List.of("TEST-AAA"), true))
+			.withMessageContaining("sign in to familysearch.org again")
 			.satisfies((ex) -> assertThat(ex.reason()).isEqualTo(Reason.SESSION_EXPIRED));
 	}
 
