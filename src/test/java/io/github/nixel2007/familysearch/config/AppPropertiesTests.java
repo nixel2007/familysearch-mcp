@@ -73,14 +73,14 @@ class AppPropertiesTests {
 	void passwordOfWrongLengthIsRefused() {
 		assertRefused(Map.of("app.password", "x".repeat(23)), "APP_PASSWORD must be");
 		assertRefused(Map.of("app.password", "x".repeat(73)), "APP_PASSWORD must be");
-		assertRefused(Map.of("app.password", "ы".repeat(37)), "APP_PASSWORD must be");
+		assertRefused(Map.of("app.password", "ы".repeat(37)), "72 bytes");
 	}
 
 	private static void assertRefused(Map<String, String> settings, String message) {
 		assertThatExceptionOfType(BindException.class).isThrownBy(() -> bind(settings))
 			.havingRootCause()
 			.withMessageContaining(message)
-			.withMessageNotContaining(PASSWORD);
+			.withMessageNotContaining(settings.getOrDefault("app.password", PASSWORD));
 	}
 
 	private static AppProperties bind(Map<String, String> settings) {

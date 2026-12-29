@@ -55,7 +55,7 @@ public record AppProperties(String publicUrl, String password, Google google, Se
 			Assert.isTrue(
 					password.length() >= MIN_PASSWORD_LENGTH
 							&& password.getBytes(StandardCharsets.UTF_8).length <= MAX_PASSWORD_LENGTH,
-					"APP_PASSWORD must be from 24 to 72 characters long");
+					"APP_PASSWORD must be at least 24 characters and at most 72 bytes in UTF-8");
 			allowedEmails = Set.of(OWNER);
 		}
 		else {
