@@ -2,7 +2,7 @@
 // @name         FamilySearch → MCP
 // @namespace    [(${publicUrl})]
 // @description  Sends your FamilySearch session to your MCP server, so that Claude can work in your account
-// @version      3
+// @version      4
 // @match        https://www.familysearch.org/*
 // @noframes
 // @grant        GM_xmlhttpRequest
@@ -26,10 +26,9 @@
       headers: { 'Content-Type': 'application/json', 'X-Upload-Key': KEY },
       data: JSON.stringify({ token }),
       onload: (response) => {
-        if (response.status !== 200) {
-          console.warn('FamilySearch MCP:', response.status, response.responseText);
-          return;
-        }
+        if (response.status !== 200) console.warn('FamilySearch MCP:', response.status, response.responseText);
+        // 422: this session has expired, so there is no hurry to send it again. Other failures may pass
+        if (response.status !== 200 && response.status !== 422) return;
         GM_setValue('key', KEY);
         GM_setValue('token', token);
         GM_setValue('sentAt', Date.now());
