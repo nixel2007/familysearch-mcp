@@ -215,7 +215,10 @@ class SecurityConfiguration {
 	@Order(5)
 	SecurityFilterChain pages(HttpSecurity http, AppProperties properties) {
 		if (properties.hasPassword()) {
-			http.formLogin((login) -> login.loginPage(SignInPagesConfiguration.LOGIN).permitAll())
+			http.formLogin((login) -> login.loginPage(SignInPagesConfiguration.LOGIN)
+				// Only for those who came straight to the sign-in page
+				.defaultSuccessUrl("/session")
+				.permitAll())
 				.authenticationManager(owner(properties.password()));
 		}
 		else {

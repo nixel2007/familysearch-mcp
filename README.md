@@ -44,7 +44,7 @@ All settings are environment variables. The server does not start if a required 
 | --- | --- | --- |
 | `APP_PUBLIC_URL` | yes | Public address without a slash at the end, for example `https://mcp.example.com` |
 | `APP_CLIENT_SECRET` | yes | At least 24 random characters. Despite the name, it only encrypts the database and is never given to clients. With a new value the server starts with an empty database |
-| `APP_PASSWORD` | for sign-in with a password | From 24 to 72 characters (fewer if they are not Latin). You make it up yourself |
+| `APP_PASSWORD` | for sign-in with a password | At least 24 characters and at most 72 bytes in UTF-8. You make it up yourself |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | for sign-in with Google | OAuth client, see below |
 | `APP_ALLOWED_EMAILS` | for sign-in with Google | Google accounts that may sign in, separated by commas |
 | `APP_DATA_DIR` | no | Where the database is, `./data` by default. Put it on a persistent disk |

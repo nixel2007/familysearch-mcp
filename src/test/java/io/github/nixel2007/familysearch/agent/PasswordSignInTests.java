@@ -77,6 +77,11 @@ class PasswordSignInTests {
 	}
 
 	@Test
+	void signInWithoutRequestedPageLeadsToSession() throws Exception {
+		signIn(PASSWORD).andExpect(redirectedUrl("/session"));
+	}
+
+	@Test
 	void wrongPasswordOpensNothing() throws Exception {
 		signIn(PASSWORD + "r").andExpect(redirectedUrl("/login?error"));
 

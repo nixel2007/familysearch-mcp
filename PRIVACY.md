@@ -8,7 +8,7 @@ This applies if you sign in with Google. A server with a password receives nothi
 
 ## What the server stores
 
-- **Your email address,** in the operator's list of people who may sign in and next to the data below. A server with a password has no addresses.
+- **Your email address,** in the operator's list of people who may sign in and next to the data below. A server with a password asks for no address, but if it used Google before, the old addresses and their data stay in its database until the operator deletes it.
 - **Your FamilySearch session token.** The script that you install sends it. The server uses it only to call FamilySearch for you and deletes it when FamilySearch says that it has expired.
 - **Your personal key for that script.**
 - **Connections of your agents:** the agent's address, the tokens issued to it and the details of the sign-in that approved it.
